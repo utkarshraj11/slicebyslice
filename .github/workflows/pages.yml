@@ -31,6 +31,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # opens the built site and fails on page errors or a failed check, so a broken page never goes live
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm shots --hood village --place joes
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

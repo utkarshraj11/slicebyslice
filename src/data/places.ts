@@ -46,7 +46,7 @@ export const HOODS: Record<HoodId, Hood> = {
   midwood: { name: 'Midwood', sub: 'Brooklyn', color: '#f0a35e' },
 };
 export const HOOD_IDS = Object.keys(HOODS) as HoodId[];
-export const isHood = (s: string): s is HoodId => s in HOODS;
+export const isHood = (s: string): s is HoodId => Object.hasOwn(HOODS, s); // not `in`: that also accepts #constructor
 
 /** Order of the list's neighborhood groups (west to east, north to south). */
 export const HOOD_ORDER: HoodId[] = ['hoboken', 'midtown', 'village', 'fidi', 'dumbo', 'midwood'];
