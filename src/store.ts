@@ -13,8 +13,12 @@ export interface State {
   listBy: 'hood' | 'rank';
   /** view rotation, quarter turns (0 = from the south-west) */
   rot: number;
+  /** the open place is seen from its street */
+  street: boolean;
 }
-let state: State = { mode: 'overview', curHood: null, curPlace: null, listOpen: false, listBy: 'hood', rot: 0 };
+/** Places with a street scene (src/street). */
+export const STREETS = ['joes'];
+let state: State = { mode: 'overview', curHood: null, curPlace: null, listOpen: false, listBy: 'hood', rot: 0, street: false };
 const subs = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; subs.forEach(f => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
@@ -27,14 +31,19 @@ export const attachMap = (m: MapHandle | null) => { map = m; };
 export const mapView = (): MapView => ({ mode: state.mode, curHood: state.curHood, curPlace: state.curPlace, panelOpen: !!(state.curPlace || state.listOpen) });
 const refit = (dur?: number) => map?.refit(dur);
 
-/* ---------- hash routing: #<placeId> or #<hoodId> ---------- */
+/** Stop drawing the map while the street covers it. */
+export const pauseMap = (on: boolean) => map?.pause(on);
+
+/* ---------- hash routing: #<placeId>, #<placeId>/street or #<hoodId> ---------- */
 let suppressHash = false;
 function setHash(h: string) {
   try { if (location.hash.slice(1) !== h) { suppressHash = true; location.hash = h; } } catch { /* ignore */ }
 }
 export function routeHash() {
   const h = location.hash.slice(1); // ids are plain ASCII; decoding would throw on a malformed link like #%
-  if (PLACES.some(p => p.id === h)) openPlace(h);
+  const [id, street] = h.split('/');
+  if (street === 'street' && STREETS.includes(id)) { openPlace(id); openStreet(); }
+  else if (PLACES.some(p => p.id === h)) openPlace(h);
   else if (isHood(h)) focusHood(h);
   else if (state.mode !== 'overview') showOverview();
 }
@@ -59,7 +68,7 @@ export function focusHood(id: HoodId, o: { keepCard?: boolean; keepList?: boolea
 export function openPlace(id: string) {
   const p = PLACES.find(x => x.id === id); if (!p) return;
   closeList(true);
-  set({ curPlace: id });
+  set({ curPlace: id, street: false });
   map?.setActivePin(id);
   setMode('hood', p.hood);
   // turn the map so the storefront faces the viewer
@@ -67,6 +76,10 @@ export function openPlace(id: string) {
   if (map) { set({ rot: need }); void map.setRotation(need); }
   setHash(id);
 }
+
+/** Down to the sidewalk outside the open place, and back up. */
+export function openStreet() { if (state.curPlace && STREETS.includes(state.curPlace)) { set({ street: true }); setHash(state.curPlace + '/street'); } }
+export function closeStreet() { if (state.street) { set({ street: false }); setHash(state.curPlace || ''); } }
 
 /* ---------- view rotation ---------- */
 export function setRotation(k: number) {
@@ -82,7 +95,7 @@ export const panMap = (dx: number, dy: number) => map?.pan(dx, dy);
 export const rotate = (delta: number) => setRotation(state.rot + delta);
 export function closeCard(silent?: boolean) {
   if (!state.curPlace) return;
-  set({ curPlace: null });
+  set({ curPlace: null, street: false });
   map?.setActivePin(null);
   if (!silent) { refit(800); setHash(state.curHood || ''); }
 }
@@ -104,4 +117,4 @@ export const setListBy = (listBy: State['listBy']) => set({ listBy });
 /** Map tapped on empty space: close whatever panel is open. */
 export function tapBackground() { if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); }
 /** Esc: close card, else list, else back out to the overview. */
-export function back() { if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); else if (state.mode === 'hood') showOverview(); }
+export function back() { if (state.street) closeStreet(); else if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); else if (state.mode === 'hood') showOverview(); }

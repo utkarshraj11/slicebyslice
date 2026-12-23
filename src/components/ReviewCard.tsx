@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { PLACES, HOODS, RATING_MAX, photoSrc } from '../data/places';
-import { closeCard, stepPlace } from '../store';
+import { closeCard, openStreet, stepPlace, STREETS, useStore } from '../store';
 import { SliceIcon, CameraIcon, PinIcon } from './icons';
 
 export function ReviewCard({ placeId }: { placeId: string | null }) {
@@ -23,6 +23,7 @@ export function ReviewCard({ placeId }: { placeId: string | null }) {
 
 function Card({ p }: { p: (typeof PLACES)[number] }) {
   const i = PLACES.indexOf(p), h = HOODS[p.hood], has = p.rating != null;
+  const street = useStore().street;
   const filled = has ? Math.round((p.rating! / RATING_MAX) * 5) : 0;
   return (
     <div className="cardin">
@@ -32,6 +33,7 @@ function Card({ p }: { p: (typeof PLACES)[number] }) {
       <a className="gmaps" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name}, ${p.address}`)}`} target="_blank" rel="noopener noreferrer">
         Open in Google Maps<span aria-hidden="true"> ↗</span><span className="sr"> (opens in a new tab)</span>
       </a>
+      {STREETS.includes(p.id) && !street && <button className="btn primary tostreet" onClick={openStreet}>Step onto the street</button>}
       <div className="rating">
         <div className={'score' + (has ? '' : ' empty')}>{has ? p.rating : '–'}<small>/{RATING_MAX}</small></div>
         <div className="rmeta">

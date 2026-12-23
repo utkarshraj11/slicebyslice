@@ -37,6 +37,8 @@ export interface MapHandle {
   setStyle(k: number): void;
   /** Move the view by screen pixels (arrow keys). */
   pan(dx: number, dy: number): void;
+  /** Stop or resume drawing (the street scene covers the map). */
+  pause(on: boolean): void;
   destroy(): void;
 }
 
@@ -367,7 +369,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
 
   /* ---------- loop ---------- */
   let last = performance.now(), syncedK = rotK;
-  renderer.setAnimationLoop(now => {
+  const loop = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (anim) {
       const k = Math.min(1, (now - anim.t0) / anim.dur), e = ease(k);
@@ -391,7 +393,8 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
     apply();
     if (cutDirty && !anim) { cutDirty = false; cutaway(); }
     composer.render(); placeOverlay();
-  });
+  };
+  renderer.setAnimationLoop(loop);
   refit(0);
 
   return {
@@ -404,6 +407,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
     zoomBy: f => { touch(); flyTo(target.clone(), clampH(viewH * f), theta, 350); },
     setTime,
     setStyle,
+    pause: on => renderer.setAnimationLoop(on ? null : loop),
     destroy: () => {
       renderer.setAnimationLoop(null);
       el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove);
