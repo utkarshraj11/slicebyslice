@@ -165,6 +165,8 @@ export async function loadMaterials(base: string, onProgress: (k: number) => voi
   patch(M.asphalt, `float a=fbm(vW.xz*.22),b=fbm(vW.xz*1.3+9.);diffuseColor.rgb*=mix(.7,1.25,a)*mix(.9,1.1,b);
     float w=fbm(vW.xz*.9+3.);float d=abs(w-.5);diffuseColor.rgb*=mix(.62,1.,smoothstep(.0,.004,d+smoothstep(.34,.4,fbm(vW.xz*.1+31.))*.02));`,
     'roughnessFactor=clamp(roughnessFactor*mix(.75,1.1,fbm(vW.xz*.5)),.3,1.);');
+  { const own = M.asphalt.onBeforeCompile; M.asphalt.onBeforeCompile = (s, r) => { own(s, r); // rough stone hardly mirrors: without this the road turns white toward the sun
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=.2;reflectedLight.indirectSpecular*=.3;'); }; }
   const JOINT = (s: string) => `vec2 q=abs(fract(vW.xz/${s})-.5)*${s};float j=${s}*.5-max(q.x,q.y);diffuseColor.rgb*=mix(.5,1.,smoothstep(.006,.02,j));
     vec2 id=floor(vW.xz/${s});diffuseColor.rgb*=mix(.8,1.14,h21(id*1.7+.3))*mix(.72,1.2,fbm(vW.xz*.8));
     float gum=0.;for(int i=0;i<3;i++){vec2 c=floor(vW.xz*float(i+2)*.55);vec2 o=vec2(h21(c+float(i)*3.1),h21(c+5.7+float(i)));gum=max(gum,(1.-smoothstep(.02,.034,length((fract(vW.xz*float(i+2)*.55)-o*.8-.1)/(float(i+2)*.55))))*step(.8,h21(c+9.)));}diffuseColor.rgb*=1.-gum*.28*(1.-smoothstep(5.,16.,distance(vW,cameraPosition)));`;

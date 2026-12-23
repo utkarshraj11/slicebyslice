@@ -29,11 +29,12 @@ function grow(seed: number, F: (typeof FORMS)[number], cards: number, size: numb
     const n = far ? 2 : depth === 0 ? 4 : 3;
     for (let i = 0; i < n; i++) {
       const q = p.clone().addScaledVector(d, len / n), r1 = r * (depth === 0 ? 0.93 : 0.84);
-      if (!far || depth < 3) B.tube('bark', p.toArray() as V3, q.clone().addScaledVector(d, r * 0.25).toArray() as V3, i === 0 && depth === 0 ? r * 1.4 : r, r1, depth < 2 ? (far ? 5 : 9) : far ? 3 : 4, w); p = q; r = r1;
+      if (!far || depth < 3) B.tube('bark', p.toArray() as V3, q.clone().addScaledVector(d, r * 0.25).toArray() as V3, i === 0 && depth < 2 ? r * 1.4 : r, r1, depth < 2 ? (far ? 5 : 9) : far ? 3 : 4, w); p = q; r = r1;
       const sway = depth ? 0.34 : 0.1; d = d.clone().add(new THREE.Vector3((R() - 0.5) * sway, 0.05, (R() - 0.5) * sway)).normalize();
       if (depth >= 2) tips.push([p.toArray() as V3, d.toArray() as V3]);
     }
     if (depth >= 4) return;
+    if (depth === 0) { B.tube('bark', p.clone().addScaledVector(d, r * 0.25).toArray() as V3, p.clone().addScaledVector(d, r * 1.5).toArray() as V3, r, r * 0.3, far ? 5 : 9, w); p = p.clone().addScaledVector(d, -r); } // close the trunk and let the limbs grow out of it, below the top
     const k = depth === 0 ? F.fork : depth === 1 ? 4 : 3, a0 = R() * 6.28, side = new THREE.Vector3(0, 1, 0).cross(d); if (side.lengthSq() < 0.02) side.set(1, 0, 0); side.normalize();
     for (let i = 0; i < k; i++) { const dir = d.clone().applyAxisAngle(side, F.lean * (0.65 + R() * 0.8)).applyAxisAngle(d, a0 + (i * 6.283) / k + R() * 0.6); dir.y += F.lift; branch(p.clone(), dir.normalize(), len * F.keep * (0.75 + R() * 0.35) * (depth === 0 ? 2.05 / F.trunk : 1), r * (depth ? 0.6 : 0.56), depth + 1); }
   };

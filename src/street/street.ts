@@ -65,7 +65,7 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   const probe = (x: number, y: number, z: number, size: number) => { const rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }), c = new THREE.CubeCamera(0.2, 1000, rt); c.position.set(x, y, z); scene.add(c); c.updateMatrixWorld(true); c.update(renderer, scene); scene.remove(c); const e = pm.fromCubemap(rt.texture).texture; rt.dispose(); return e; };
   const street1 = probe(-5, 4, 11.5, 256); for (const k of ['room', 'glass', 'carGlass', 'darkGlass', 'paint', 'water', 'gloss', 'steel']) { M[k].envMap = street1; M[k].envMapIntensity = 1.15; }
-  const shopEnv = probe(-3.4, 1.75, -1.6, 128); stat.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData.inside) { m.envMap = shopEnv; m.envMapIntensity = 1; } }); // Joe's is lit by its own room, not the sky
+  const shopEnv = probe(-0.2, 1.75, -1.6, 128); stat.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData.inside) { m.envMap = shopEnv; m.envMapIntensity = 1; } }); // Joe's is lit by its own room, not the sky
   renderer.shadowMap.autoUpdate = false;
 
   /* ---------- picture ---------- */
