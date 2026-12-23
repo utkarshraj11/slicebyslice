@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPixelatedPass } from 'three/addons/postprocessing/RenderPixelatedPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SketchPass } from './sketch';
-import { HOODS, HOOD_IDS, PLACES, type HoodId } from '../data/places';
+import { HOODS, HOOD_IDS, PLACES, RATING_MAX, type HoodId } from '../data/places';
 import { type Dir, thetaOf } from './compass';
 import { buildWorld } from './layout';
 import { lam, type Bounds } from './kit';
@@ -62,7 +62,8 @@ const TIMES = [
   { bg: '#f1c9a5', hemi: ['#b9a0d8', 0.8], sun: ['#ff9a5a', 1.7, [70, 25, -20]], win: 0.7, glow: 0.9, water: '#7f8fb8', ink: '#33263a' },
   { bg: '#1f2340', hemi: ['#4a5590', 0.45], sun: ['#9fb0ff', 0.35, [-40, 80, 20]], win: 1.4, glow: 1.2, water: '#2c3f66', ink: '#0b0d1c' },
 ] as const;
-const PIN_SVG = `<svg viewBox="-15 -42 30 44" width="30" height="44" aria-hidden="true"><ellipse cx="0" cy="0" rx="6" ry="2.4" fill="rgba(0,0,0,.25)"/><g class="pb"><path d="M0 0C-4 -7 -13 -13 -13 -24A13 13 0 1 1 13 -24C13 -13 4 -7 0 0Z" fill="#d9473a" stroke="#2e2b29" stroke-width="1.7"/><circle cx="0" cy="-24" r="8.6" fill="#fff8ec" stroke="#2e2b29" stroke-width="1.2"/><path d="M-5 -28Q0 -30.2 5 -28L0 -18Z" fill="#f6c453" stroke="#c9813c" stroke-width="1"/><circle cx="-1.2" cy="-25.6" r="1.1" fill="#d9473a"/><circle cx="1.4" cy="-23.6" r="1" fill="#d9473a"/></g></svg>`;
+/** A pin: the rating once there is one, a slice until then. */
+const pinSvg = (rating: number | null) => `<svg viewBox="-15 -42 30 44" width="30" height="44" aria-hidden="true"><ellipse cx="0" cy="0" rx="6" ry="2.4" fill="rgba(0,0,0,.25)"/><g class="pb"><path d="M0 0C-4 -7 -13 -13 -13 -24A13 13 0 1 1 13 -24C13 -13 4 -7 0 0Z" fill="#d9473a" stroke="#2e2b29" stroke-width="1.7"/><circle cx="0" cy="-24" r="8.6" fill="#fff8ec" stroke="#2e2b29" stroke-width="1.2"/>${rating != null ? `<text y="-20.3">${rating}</text>` : '<path d="M-5 -28Q0 -30.2 5 -28L0 -18Z" fill="#f6c453" stroke="#c9813c" stroke-width="1"/><circle cx="-1.2" cy="-25.6" r="1.1" fill="#d9473a"/><circle cx="1.4" cy="-23.6" r="1" fill="#d9473a"/>'}</g></svg>`;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: MapCallbacks, initialRot = 0): MapHandle {
@@ -86,11 +87,14 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   composer.addPass(pixelPass); composer.addPass(sketchPass);
   composer.addPass(new OutputPass());
   function setStyle(k: number) {
+    if (k === 1) W.loadAerials(() => (dirty = true));
     pixelPass.enabled = k !== 1; sketchPass.enabled = k === 1; host.classList.toggle('sketch', k === 1);
     hidden.forEach(o => (o.visible = true)); hidden.length = 0; cutDirty = true; // the cutaway re-runs over the new set
     W.sketchOnly.forEach(o => (o.visible = k === 1)); W.pixelOnly.forEach(o => (o.visible = k !== 1));
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Something on screen changed. With reduced motion nothing moves by itself, so only then is a frame drawn (see loop). */
+  let dirty = true;
 
   function setTime(k: number) {
     const t = TIMES[k] ?? TIMES[0];
@@ -100,7 +104,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
     W.windows.forEach(m => (m.emissiveIntensity = t.win)); W.glow.forEach(m => (m.emissiveIntensity = t.glow));
     water.color.set(t.water);
     overlay.classList.toggle('night', k === 2);
-    sketchPass.setTones(t.ink, t.bg);
+    sketchPass.setTones(t.ink, t.bg); dirty = true;
   }
   setTime(0);
 
@@ -114,6 +118,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   const px = () => Hpx / viewH; // screen px per world unit
   let lastScale = '', lastNorth = NaN;
   function apply() {
+    dirty = true;
     cam.position.copy(target).addScaledVector(dirOf(theta), 500); cam.up.copy(UP); cam.lookAt(target);
     const a = Wpx / Hpx; Object.assign(cam, { top: viewH / 2, bottom: -viewH / 2, left: (-viewH * a) / 2, right: (viewH * a) / 2 });
     cam.updateProjectionMatrix();
@@ -171,8 +176,8 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   for (const p of PLACES) {
     if (!W.pins[p.id]) throw new Error(`No pizza(...) call registers a pin for place "${p.id}"`);
     const b = document.createElement('button');
-    b.className = 'pin3'; b.dataset.id = p.id; b.setAttribute('aria-label', `${p.name}, open review`);
-    b.innerHTML = PIN_SVG + `<span class="tag">${p.name.replace(/</g, '&lt;')}</span>`;
+    b.className = 'pin3'; b.dataset.id = p.id; b.setAttribute('aria-label', `${p.name}${p.rating != null ? `, rated ${p.rating} out of ${RATING_MAX}` : ''}, open review`);
+    b.innerHTML = pinSvg(p.rating) + `<span class="tag">${p.name.replace(/</g, '&lt;')}</span>`;
     b.onclick = () => cb.onPin(p.id);
     overlay.appendChild(b); pinEls[p.id] = b;
   }
@@ -188,7 +193,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   const labelSize: Partial<Record<HoodId, [number, number]>> = {};
   // measured lazily; re-measure once the web fonts swap in and when the phone CSS may apply
   const tagW: Record<string, number> = {};
-  const remeasure = () => { for (const k in labelSize) delete labelSize[k as HoodId]; for (const k in tagW) delete tagW[k]; };
+  const remeasure = () => { for (const k in labelSize) delete labelSize[k as HoodId]; for (const k in tagW) delete tagW[k]; dirty = true; };
   void document.fonts?.ready.then(remeasure);
   function placeOverlay() {
     const pinBoxes: [number, number, number, number][] = [];
@@ -318,6 +323,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
     if (h && (v.mode === 'overview' || v.curHood !== h)) cb.onHood(h); else cb.onBackground();
   }
   const onDown = (e: PointerEvent) => {
+    el.setPointerCapture(e.pointerId); // from the press on, so a release over a pin still reaches onUp
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
     drag = { x: e.clientX, y: e.clientY, moved: false, pan: e.button === 2 || e.shiftKey };
@@ -332,7 +338,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
       pinch = d; mid = c; return;
     }
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { drag.moved = true; el.setPointerCapture(e.pointerId); host.classList.add('dragging'); }
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { drag.moved = true; host.classList.add('dragging'); }
     if (!drag.moved) return;
     if (drag.pan) panBy(e.clientX - prev.x, e.clientY - prev.y);
     else { // turn about the screen centre, content follows the cursor; remember the speed for the release
@@ -366,10 +372,12 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   el.addEventListener('wheel', onWheel, { passive: false }); el.addEventListener('contextmenu', onCtx);
   overlay.addEventListener('wheel', onWheel, { passive: false }); // scrolling over a pin or label still zooms the map
   addEventListener('resize', onResize);
+  el.addEventListener('webglcontextrestored', () => { dirty = true; });
 
   /* ---------- loop ---------- */
   let last = performance.now(), syncedK = rotK;
   const loop = (now: number) => {
+    if (still && !dirty && !cutDirty) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (anim) {
       const k = Math.min(1, (now - anim.t0) / anim.dur), e = ease(k);
@@ -392,7 +400,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
     }
     apply();
     if (cutDirty && !anim) { cutDirty = false; cutaway(); }
-    composer.render(); placeOverlay();
+    composer.render(); placeOverlay(); dirty = false;
   };
   renderer.setAnimationLoop(loop);
   refit(0);
@@ -400,7 +408,7 @@ export function createMap(host: HTMLDivElement, overlay: HTMLDivElement, cb: Map
   return {
     refit: (dur = 1100) => refit(dur),
     setActivePin: id => { activeId = id; cutDirty = true; if (!id) cutaway(); for (const k in pinEls) pinEls[k].classList.toggle('active', k === id); },
-    setOverview: on => overlay.classList.toggle('ov', on),
+    setOverview: on => { overlay.classList.toggle('ov', on); dirty = true; },
     setRotation: k => new Promise<void>(res => { rotK = ((k % 4) + 4) % 4; keepTheta = false; refit(900, res); }),
     facing: id => W.pins[id].facing,
     pan: (dx, dy) => { anim = null; spin = 0; touch(); panBy(dx, dy); cutDirty = true; },

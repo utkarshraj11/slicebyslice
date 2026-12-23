@@ -35,17 +35,21 @@ const refit = (dur?: number) => map?.refit(dur);
 export const pauseMap = (on: boolean) => map?.pause(on);
 
 /* ---------- hash routing: #<placeId>, #<placeId>/street or #<hoodId> ---------- */
-let suppressHash = false;
+let suppressHash = false, routing = false;
 function setHash(h: string) {
+  if (routing) return; // the address is what we are following: writing it back would bring us here again, forever
   try { if (location.hash.slice(1) !== h) { suppressHash = true; location.hash = h; } } catch { /* ignore */ }
 }
 export function routeHash() {
   const h = location.hash.slice(1); // ids are plain ASCII; decoding would throw on a malformed link like #%
   const [id, street] = h.split('/');
-  if (street === 'street' && STREETS.includes(id)) { openPlace(id); openStreet(); }
-  else if (PLACES.some(p => p.id === h)) openPlace(h);
-  else if (isHood(h)) focusHood(h);
-  else if (state.mode !== 'overview') showOverview();
+  routing = true;
+  try {
+    if (street === 'street' && STREETS.includes(id)) { openPlace(id); openStreet(); }
+    else if (PLACES.some(p => p.id === h)) openPlace(h);
+    else if (isHood(h)) { closeCard(true); focusHood(h); }
+    else if (state.mode !== 'overview') showOverview();
+  } finally { routing = false; }
 }
 export function onHashChange() {
   if (suppressHash) { suppressHash = false; return; }

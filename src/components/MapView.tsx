@@ -11,8 +11,11 @@ export function MapView() {
   const [tod, setTod] = useState(0), [style, setStyle] = useState(0); // Pixel, Day on every screen
   const map = useRef<MapHandle | null>(null), bar = useRef<HTMLDivElement>(null), barLabel = useRef<HTMLSpanElement>(null), pct = useRef<HTMLSpanElement>(null);
 
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
-    const m = createMap(host.current!, overlay.current!, {
+    let m: MapHandle;
+    try { m = createMap(host.current!, overlay.current!, {
       getView: mapView,
       onPin: openPlace,
       onHood: focusHood,
@@ -24,7 +27,7 @@ export function MapView() {
         barLabel.current!.textContent = m >= 1000 ? m / 1000 + ' km' : m + ' m';
         pct.current!.textContent = z + '%';
       },
-    }, getState().rot);
+    }, getState().rot); } catch (e) { console.error(e); setFailed(true); return; } // no WebGL: the list and the cards still work
     map.current = m;
     const s = getState();
     m.setOverview(s.mode === 'overview');
@@ -39,6 +42,7 @@ export function MapView() {
   return (<>
     <div id="map" ref={host} role="application" aria-label="Isometric map of New York City and Hoboken pizza spots" />
     <div className="overlay" ref={overlay} />
+    {failed ? <p className="nomap" role="alert">The 3D map can’t be drawn in this browser (it needs WebGL). Every spot is still in the list.</p> : <>
     <div className="looks" role="group" aria-label="Look">
       <button onClick={nextStyle} title="Switch between pixel art and a hand-drawn sketch">{STYLES[style]}</button>
       <button onClick={nextTod} title="Change the light">{TOD[tod]}</button>
@@ -51,5 +55,6 @@ export function MapView() {
       <span ref={pct} />
       <button aria-label="Zoom out" title="Zoom out" onClick={() => map.current?.zoomBy(1.5)}>−</button>
     </div>
+    </>}
   </>);
 }

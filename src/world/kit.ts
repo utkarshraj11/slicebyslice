@@ -293,6 +293,7 @@ export class World {
   /** shown only in the Sketch style (real-data buildings) / only in Pixel (the hand-placed buildings they replace) */
   sketchOnly: THREE.Object3D[] = [];
   pixelOnly: THREE.Object3D[] = [];
+  private aerials: [THREE.MeshLambertMaterial, string][] = [];
   private crowns: [number, number, number, number, THREE.Color, boolean][] = []; // ..., low detail (forests)
   private trunks: [number, number, number, number][] = [];
   private people: [number, number, THREE.Color, THREE.Color, string?][] = []; // ..., the pizzeria whose queue it is
@@ -645,8 +646,9 @@ export class World {
         const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(ru, 2)); roofs.push(rg);
       }
     }
-    if (!walls.length) return;
-    const wallMesh = new THREE.Mesh(mergeGeometries(walls), realWallMat()), roofMesh = new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshLambertMaterial({ map: new THREE.TextureLoader().load(imgUrl, t => (t.colorSpace = THREE.SRGBColorSpace)) }));
+    if (!walls.length) return; // the row fills its block: seven places, whose aerials are not kept in public/real/
+    const wallMesh = new THREE.Mesh(mergeGeometries(walls), realWallMat()), roofMat = new THREE.MeshLambertMaterial(), roofMesh = new THREE.Mesh(mergeGeometries(roofs), roofMat);
+    this.aerials.push([roofMat, imgUrl]);
     for (const o of [wallMesh, roofMesh]) { o.userData.merged = true; o.visible = false; this.add(o); this.sketchOnly.push(o); }
     // hand-placed buildings a real one stands on (a fifth of their footprint or more) are Pixel-only now; the rest stay
     for (const o of this.root.children) {
@@ -657,6 +659,11 @@ export class World {
       const hit = cover.reduce((s, pl) => s + area(clip(pl, [p => p[0] - bb.min.x, p => bb.max.x - p[0], p => p[1] - bb.min.z, p => bb.max.z - p[1]])), 0);
       if (hit > own * 0.2) this.pixelOnly.push(o);
     }
+  }
+
+  /** Fetch the aerial photos for the real roofs; called when Sketch, the only style that shows them, is first switched on. */
+  loadAerials(done: () => void) {
+    for (const [mat, url] of this.aerials.splice(0)) new THREE.TextureLoader().load(url, t => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.needsUpdate = true; done(); });
   }
 
   /* ---------- small things ---------- */
