@@ -9,6 +9,7 @@ import { ReviewCard } from './components/ReviewCard';
 import { ListPanel } from './components/ListPanel';
 import { HoodBar } from './components/HoodBar';
 import { Grain } from './components/Grain';
+import { StreetView } from './components/StreetView';
 import { Compass } from './components/Compass';
 import { FrameIcon, ListIcon } from './components/icons';
 
@@ -20,6 +21,7 @@ export default function App() {
     if (location.hash.length > 1) routeHash(); // the map is already attached: child effects run before this one
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') back();
+      if (getState().street) return; // the street scene has its own keys
       if (getState().curPlace && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) stepPlace(e.key === 'ArrowRight' ? 1 : -1);
       else if (e.key.startsWith('Arrow') && !(e.target instanceof HTMLInputElement)) {
         const d = 80, k = e.key.slice(5);
@@ -35,10 +37,11 @@ export default function App() {
     return () => { window.removeEventListener('hashchange', onHashChange); document.removeEventListener('keydown', onKey); };
   }, []);
 
-  const cls = ['app', s.mode !== 'overview' && 'zoomed', s.curPlace && 'panel-open'].filter(Boolean).join(' ');
+  const cls = ['app', s.mode !== 'overview' && 'zoomed', s.curPlace && 'panel-open', s.street && 'in-street'].filter(Boolean).join(' ');
   return (
     <div className={cls}>
       <MapView />
+      {s.street && <StreetView />}
       <Grain />
 
       <header>

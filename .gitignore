@@ -4,5 +4,7 @@ __pycache__/
 node_modules/
 dist/
 .claude/
+.codex/
+.impeccable/
 .agents/
 skills-lock.json

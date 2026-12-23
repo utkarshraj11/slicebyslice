@@ -22,12 +22,16 @@ src/world/layout.ts        buildWorld(): the whole map, hand-placed, one comment
 src/world/map.ts           createMap(): renderer + render passes, lighting/time of day, camera framing and swings, input, DOM pins/labels, cutaway
 src/world/sketch.ts        SketchPass: the "Sketch" render style (hand-drawn ink outlines, watercolour wash)
 src/store.ts               UI state + actions (openPlace, focusHood, list, rotation) + hash routing
-src/components/*.tsx       MapView, ReviewCard, ListPanel, HoodBar, Compass, Grain, icons
+src/street/                the realistic street outside a pizzeria (Joe's so far), loaded only when opened; see "Street scene"
+src/components/*.tsx       MapView, StreetView, ReviewCard, ListPanel, HoodBar, Compass, Grain, icons
 src/styles.css             all CSS
 public/photos/             put review photos here (empty for now)
 tools/preview.mjs          headless-Chrome screenshot/smoke-test script (Playwright, software WebGL)
 tools/fetch-real.mjs       one-off: real footprints, heights, addresses, storeys and aerial roof colours around each pizzeria, and which
                            buildings are its neighbours -> src/data/real.json + public/real/<id>.png (DEBUG=<dir> draws them on the aerial)
+tools/fetch-street.mjs     one-off: real buildings and street trees around a pizzeria -> src/street/<id>.json
+tools/street-assets.mjs    one-off: downloaded ambientCG / Poly Haven files -> public/street/
+tools/street-shots.mjs     stills from the street scene on the real GPU
 tools/street-photos.mjs    a pizzeria's row in street photos (Mapillary, Wikimedia Commons) on one sheet, to read facades from
 ```
 
@@ -160,6 +164,20 @@ Movers: `car(axis, a, b, c, speed, colour, {bus, y})` loops from a to b along `a
 - Pins and labels are DOM buttons in `.overlay`, projected each frame; tags show when zoomed in (`.near`), labels only in the overview (`.ov`). A tag sits right of its pin, else left (`.tagleft`), else hides (`.tagless`, shown on hover) so tags never cover each other or a pin; the open place's tag always shows. Each label tries spots around its neighbourhood (under the side nearest the camera, centred or shifted; above the far side; off either side; each spot is where a line from the centre crosses the edge, so it moves smoothly with the view) and takes the first that covers no pin and no label already placed. If none is clear (crowded phone screens) it hides (`.crowded`) rather than cover a pin.
 - `prefers-reduced-motion` freezes movers and makes camera moves instant.
 
+
+## Street scene (branch `street-level`, Dec 2026)
+
+The owner finds the pixel map unimpressive and wants the realistic look of bikearoundnyc.com for the map itself. Agreed order: (1) Joe's block at street level, as the test of whether we can reach that standard; (2) the city from the air in the same style; (3) the other 12 pizzerias. The pixel map stays until the owner says to switch.
+
+- "Step onto the street" on the card (`STREETS` in store.ts) or `#joes/street`. `StreetView` imports `src/street/street.ts` on demand; the pixel map stops drawing meanwhile (`pause`).
+- **Two fixed viewpoints, no walking and no flight down** (the owner's choice, Dec 2026, to cut the work): you start across the street from Joe's and look around (drag or arrow keys); clicking Joe's or "Step inside" glides through the door to one spot inside, where you look around; clicking the front from inside or "Step outside" goes back. `SPOTS`, `PATH` and `FRONT` (the clickable front) in `joes.ts`. Only what shows from those two spots needs detail.
+- Coordinates: metres, x along Carmine St toward Sixth Ave, z from the shopfronts toward Father Demo Square, y up; at true scale, unlike the pixel map.
+- `kit.ts` `Batch` (one mesh per material; a `Frame` is a local right/up/out system) and materials (textures are divided by their mean, so a vertex colour is the final colour; `room` ray-traces a room behind each window); `buildings.ts` facades from footprints; `joes.ts` the hand-placed block, the square, the church, the viewpoints; `shop.ts` Joe's shopfront and interior, with its own materials (`userData.inside`: lit by a capture of the room, not the sky), and its own 2048² picture canvas; `trees.ts`, `cars.ts`, `signs.ts` (one lettering atlas); `street.ts` renderer, light, input, the way in and out.
+- Light: sun aligned with the photographed sky, then a cube capture of the street itself for reflections. Shadows are drawn once (static). The loop skips a frame while the GPU is busy and lowers the pixel ratio when slow.
+- Real (city data): footprints, heights, tree positions, kerb widths, storeys. Read off photos (Dec 2026): Joe's sign and awning wording, black front with ATM / door / window, tin ceiling, tiled counter, green panelling, photo walls; the Carmine row and Bleecker corner facades, the church front, the fountain, the bike dock; the Sixth Ave bike lane from city sources. Guessed: sizes and positions inside Joe's, its floor, poster wording ("Since 1975"), the church's Bleecker side, bed layout, everything further off. Other shops' names are invented; the framed photos are drawn and faceless; cars carry no badges.
+- Known difference: in photos Joe's is narrower and at the right-hand end of its building; here it is in the middle (moving it means moving `SPOTS`, `PATH`, `FRONT` and the light capture in street.ts).
+- `carGlass` is see-through (cars have cabins); use `darkGlass` for a pane with nothing built behind it. About 14k triangles per car.
+- `pnpm build && pnpm preview`, then `node tools/street-shots.mjs s 1.4,12.6,0.47,0.09` (x,z,yaw,pitch) writes `shots/s_0.jpg`. Playwright's own page screenshots stall on this scene; the tool reads the canvas.
 
 ## Previewing and testing
 
