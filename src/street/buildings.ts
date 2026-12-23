@@ -8,7 +8,7 @@ export type Goods = 'flowers' | 'produce' | 'cafe' | 'books' | 'board';
 type Draw = (g: CanvasRenderingContext2D) => void;
 export interface Shop { w?: number; name: string; bg: string; fg: string; awn?: string; frame?: string; font?: string; goods?: Goods; blade?: boolean; lamps?: boolean; own?: (f: Frame, w: number) => void; panel?: [Draw, Draw] } // panel: a drawn sign (720 x 150) and awning valance (900 x 48)
 export interface Style {
-  mat: 'brick' | 'plaster'; wall: string; trim: string; frame: string; storeys?: number; bays?: number; shops?: Shop[]; cornice?: string | null; escape?: [number, number] | [number, number][]; escCol?: string;
+  mat: 'brick' | 'plaster'; wall: string; trim: string; frame: string; storeys?: number; bays?: number; shops?: Shop[]; door?: number; /* which shop the way up to the flats follows (0); -1: before the first */ cornice?: string | null; escape?: [number, number] | [number, number][]; escCol?: string;
   arch?: number; /* storeys from the top with round-headed windows */ heads?: string; /* lintels and sills in another colour */ parapet?: string; courses?: boolean; stone?: boolean; /* stone blocks around windows and corners */
   mansard?: string; band?: string; ground?: 'shop' | 'home'; ac?: number;
 }
@@ -115,7 +115,7 @@ function shopfront(B: Batch, S: Signs, f: Frame, x0: number, x1: number, H: numb
   B.box('gloss', g, 0, top, D, w, H - 0.8, 0.05, fr);
   if (s.panel) { // a sign board on the brick, over a lettered awning
     B.box(st.mat, g, 0, H - 0.8, 0, w, H + 0.05, 0.02, wall); const u = S.draw(720, 150, s.panel[0]), t = S.draw(900, 48, s.panel[1]), a = w * 0.1, b = w * 0.9;
-    B.box('matte', g, a - 0.05, H - 0.86, 0, b + 0.05, H + 0.14, 0.2, hex('#5a5a58')); S.face(B, g, a, H - 0.81, b, H + 0.09, 0.206, u, 'signLit', 0.8);
+    B.box('matte', g, a - 0.05, H - 0.86, 0, b + 0.05, H + 0.14, 0.2, hex('#5a5a58')); S.face(B, g, a, H - 0.81, b, H + 0.09, 0.206, u, 'sign', 0.8);
     awning(B, S, g, 0, w, H - 0.88, 1.2, s.awn!, t);
   } else {
     B.box('matte', g, 0, H - 0.8, 0, w, H - 0.08, 0.16, bg); B.box('trim', g, -0.04, H - 0.08, 0, w + 0.04, H + 0.05, 0.26, shade(bg, 0.7));
@@ -150,9 +150,11 @@ export function facade(B: Batch, S: Signs, f: Frame, L: number, h: number, s: St
     let list = s.shops ?? []; if (!list.length) { const k = Math.max(1, Math.round(L / 5.4)); list = Array.from({ length: k }, () => TRADES[trade++ % TRADES.length]); }
     const door = L > 5.5 ? 1.35 : 0, fixed = list.reduce((a, q) => a + (q.w ?? 0), 0), each = (L - door - fixed - 0.3 * (list.length + 1)) / Math.max(1, list.filter(q => !q.w).length); let x = 0;
     const pier = (w: number) => { B.box(s.mat, f, x, 0, -0.4, x + w, G, 0.04, wall); x += w; };
+    const flats = () => { pier(0.12); const d = door - 0.24; B.box(s.mat, f, x, 2.75, -0.4, x + d, G, 0, wall); B.box('gloss', f, x, 0, -0.42, x + d, 2.75, -0.3, shade(fr, 0.8)); B.face('room', f, x + 0.2, 0.9, x + d - 0.2, 2.1, -0.29, GLASS, [0, 0, d - 0.4, 0, d - 0.4, 1.2, 0, 1.2], [d - 0.4, 1.2, seed++, 0]); B.box('light', f, x + d / 2 - 0.1, 2.5, -0.28, x + d / 2 + 0.1, 2.6, -0.16, [2, 1.6, 1]); x += d; pier(0.12); };
+    if (door && s.door === -1) flats();
     list.forEach((q, i) => {
       pier(0.3); const w = q.w ?? each; shopfront(B, S, f, x, x + w, G, q, R, s, wall); x += w;
-      if (i === 0 && door) { pier(0.12); const d = door - 0.24; B.box(s.mat, f, x, 2.75, -0.4, x + d, G, 0, wall); B.box('gloss', f, x, 0, -0.42, x + d, 2.75, -0.3, shade(fr, 0.8)); B.face('room', f, x + 0.2, 0.9, x + d - 0.2, 2.1, -0.29, GLASS, [0, 0, d - 0.4, 0, d - 0.4, 1.2, 0, 1.2], [d - 0.4, 1.2, seed++, 0]); B.box('light', f, x + d / 2 - 0.1, 2.5, -0.28, x + d / 2 + 0.1, 2.6, -0.16, [2, 1.6, 1]); x += d; pier(0.12); }
+      if (i === (s.door ?? 0) && door) flats();
     });
     pier(L - x); B.box('trim', f, 0, G + 0.05, 0, L, G + 0.27, 0.1, trim);
   } else {

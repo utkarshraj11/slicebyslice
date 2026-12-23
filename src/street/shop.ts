@@ -26,11 +26,14 @@ function wares(art: THREE.Texture) {
   patch(M.marble, 'vec2 p=vec2(vW.x+vW.y,vW.z-vW.y);float v=abs(fbm(p*5.+fbm(p*3.)*3.)-.5);diffuseColor.rgb*=mix(.55,1.6,fbm(p*22.));diffuseColor.rgb+=vec3(.12,.16,.13)*(1.-smoothstep(.0,.012,v))*fbm(p*9.+4.);');
   patch(M.steel, 'diffuseColor.rgb*=mix(.8,1.06,fbm(vec2(vW.x+vW.z,vW.y)*2.2));', 'roughnessFactor*=mix(.7,1.6,fbm(vec2(vW.x+vW.z,vW.y*6.)*3.));');
   patch(M.kraft, 'diffuseColor.rgb*=mix(.88,1.05,fbm(vec2(vW.x+vW.z,vW.y)*7.));');
-  // pressed tin: nested squares, dished
-  patch(M.tin, 'vec2 q=abs(fract(vW.xz/.61)-.5);float m=max(q.x,q.y);diffuseColor.rgb*=mix(.6,1.,smoothstep(0.,.012,.5-m))*mix(.88,1.04,fbm(vW.xz*1.4))*mix(.9,1.,smoothstep(.0,.02,abs(m-.36)));', '', s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `{vec2 q=fract(vW.xz/.61)-.5,a=abs(q);float m=max(a.x,a.y);
-      float d=.55*(smoothstep(.47,.45,m)*smoothstep(.40,.42,m)-smoothstep(.38,.36,m)*smoothstep(.31,.33,m))+.4*(smoothstep(.22,.2,m)*smoothstep(.15,.17,m))-.3*smoothstep(.1,.08,m)*smoothstep(.03,.05,m);
-      vec3 t=a.x>a.y?vec3(sign(q.x),0.,0.):vec3(0.,0.,sign(q.y));normal=normalize(normal+mat3(viewMatrix)*t*d);}`); });
+  // pressed tin: a round-cornered frame and a petalled rosette (mitred squares line up from tile to tile into false seams)
+  patch(M.tin, 'vec2 q=abs(fract(vW.xz/.61)-.5);float m=max(q.x,q.y);diffuseColor.rgb*=mix(.6,1.,smoothstep(0.,.012,.5-m))*mix(.88,1.04,fbm(vW.xz*1.4));', '', s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `{vec2 q=fract(vW.xz/.61)-.5,e=max(abs(q)-.2,0.);float m=length(e),r=length(q),a=atan(q.y,q.x);
+      vec2 f=sign(q)*e/max(m,1e-4),c=q/max(r,1e-4);
+      vec2 n=f*.42*(smoothstep(.27,.255,m)*smoothstep(.215,.23,m)-smoothstep(.2,.185,m)*smoothstep(.145,.16,m));
+      n+=c*.42*(smoothstep(.19,.175,r)*smoothstep(.14,.155,r)-smoothstep(.05,.035,r)*smoothstep(.01,.02,r));
+      n+=vec2(-c.y,c.x)*.3*sin(a*8.)*smoothstep(.14,.12,r)*smoothstep(.045,.07,r);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(n.x,0.,n.y));}`); });
   return M;
 }
 
