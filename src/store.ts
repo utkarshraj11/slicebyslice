@@ -2,8 +2,8 @@
    synchronously (the camera's framing depends on which panels are open at the moment it refits). */
 import { useSyncExternalStore } from 'react';
 import { PLACES, HOODS, isHood, type HoodId } from './data/places';
-import type { MapHandle, MapView } from './world/map';
-import { rotShowing } from './world/compass';
+import type { MapHandle, MapView } from './air/air';
+import { rotShowing } from './compass';
 
 export interface State {
   mode: 'overview' | 'hood';

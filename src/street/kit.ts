@@ -101,7 +101,8 @@ export class Batch {
     for (const [m, b] of this.bufs) {
       const mat = mats[m]; if (!mat) throw new Error(`no street material "${m}"`);
       const g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k));
-      f('position', b.p, 3); f('normal', b.n, 3); f('uv', b.u, 2); f('color', b.c, 3); if (b.e.length) f('ex', b.e, 4); g.setIndex(b.i);
+      f('position', b.p, 3); f('normal', b.n, 3); f('uv', b.u, 2); f('color', b.c, 3); if (b.e.length) { if (b.e.length * 3 !== b.p.length * 4) throw new Error(`"${m}" has vertices without window data`); f('ex', b.e, 4); } // the GPU would drop the whole mesh
+      g.setIndex(b.i);
       const o = new THREE.Mesh(g, mat); o.name = m; o.castShadow = !mat.userData.noCast; o.receiveShadow = true; root.add(o);
     }
     this.bufs.clear();
@@ -252,7 +253,7 @@ export async function loadMaterials(base: string, onProgress: (k: number) => voi
     vec3 gl=mix(vec3(.035,.045,.055),vec3(.09,.12,.15),smoothstep(-ws.y,ws.y,q.y)*(.4+.6*hd));
     float bl=step(.45,hd)*step(ws.y-2.*ws.y*(.15+.6*fract(hd*7.3)),q.y);gl=mix(gl,vec3(.5,.47,.41)*(.7+.4*fract(hd*13.)),bl*.8);gl=mix(gl,vec3(.8,.55,.28),step(.93,hd)*(1.-bl)*.7);
     gl*=mix(.35,1.,smoothstep(0.,.22,ws.y-q.y))*mix(.5,1.,smoothstep(0.,.12,q.x+ws.x));
-    float fr=max(1.-smoothstep(.035,.035+a,abs(q.y)),smoothstep(-.07-a,-.07+a,e));if(kd>.5&&kd<3.5){float m=ws.x*.66;fr=max(fr,1.-smoothstep(.03,.03+a,abs(mod(q.x+ws.x,m)-m*.5)-m*.5+.03));}
+    float fr=max(1.-smoothstep(.035,.035+a,abs(q.y)),smoothstep(-.07-a,-.07+a,e));if(kd>.5&&kd<3.5){float m=ws.x*.66;fr=max(fr,1.-smoothstep(.03,.03+a,m*.5-abs(mod(q.x+ws.x,m)-m*.5)));}
     gl=mix(gl,s2>.5?vec3(.05):vec3(.55,.53,.48),fr*.85);c=mix(c,gl,win);
     if(shop>.5&&u.y<4.){float sw=W/max(1.,floor(W/5.5+.5));float k=floor(u.x/sw),x=fract(u.x/sw)*sw;float h1=h21(vec2(k,sd)),h2=h21(vec2(k,sd+4.));
       vec3 sg=h1<.2?vec3(.62,.58,.5):h1<.4?vec3(.12,.25,.17):h1<.6?vec3(.34,.07,.06):h1<.8?vec3(.07,.12,.22):vec3(.05);

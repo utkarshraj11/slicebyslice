@@ -1,7 +1,7 @@
 import { rotate, setRotation } from '../store';
 
 /** Rotate buttons around a compass whose needle points north. Clicking the compass resets the view. */
-/** The needle follows the camera continuously: world/map.ts writes the screen angle of north to --north. */
+/** The needle follows the camera continuously: air/air.ts writes the screen angle of north to --north. */
 export function Compass() {
   return (
     <div className="compass" role="group" aria-label="Rotate map">

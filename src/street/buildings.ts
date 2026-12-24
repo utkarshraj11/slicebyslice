@@ -197,8 +197,8 @@ export function styleFor(l: Lot, R: () => number): Style {
 }
 
 /** Rooftop: tar, coping, a stair bulkhead, chimneys, vents, fans, skylights, sometimes a water tank. */
-export function roofBits(B: Batch, l: Lot, R: () => number, wall: Col, mat: string, near: boolean, flat = true) {
-  const Y = l.h - (!flat ? 1.5 : near ? 0.6 : 0), tar = hex(['#5f5e5c', '#85827d', '#4c4d50', '#a09c94'][Math.floor(R() * 4)]); B.poly('roof', l.p, Y, tar);
+export function roofBits(B: Batch, l: Lot, R: () => number, wall: Col, mat: string, near: boolean, flat = true, roof?: string) {
+  const Y = l.h - (!flat ? 1.5 : near ? 0.6 : 0), tar = hex(roof ?? ['#5f5e5c', '#85827d', '#4c4d50', '#a09c94'][Math.floor(R() * 4)]); B.poly('roof', l.p, Y, tar);
   if (near && flat) l.p.forEach((a, i) => { const b = l.p[(i + 1) % l.p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > 0.4) { const f: Frame = { x: b[0], y: 0, z: b[1], rx: (a[0] - b[0]) / L, rz: (a[1] - b[1]) / L }; B.box(mat, f, 0, Y - 0.1, -0.28, L, l.h, -0.02, shade(wall, 0.8)); B.box('trim', f, -0.02, l.h, -0.32, L + 0.02, l.h + 0.08, 0.05, hex('#a59d90'), false); } });
   const spot = (m: number): Frame | null => { for (let i = 0; i < 6; i++) { const x = l.box[0] + R() * (l.box[2] - l.box[0]), z = l.box[1] + R() * (l.box[3] - l.box[1]); if ([[-m, -m], [m, -m], [m, m], [-m, m]].every(([u, v]) => inside(l, x + u, z + v))) return frame(x, z, 0, Y); } return null; };
   const cx = (l.box[0] + l.box[2]) / 2, cz = (l.box[1] + l.box[3]) / 2, mid = inside(l, cx, cz), tank = mid && l.h > 14 && R() < (near ? 0.45 : 0.3), f: Frame = { x: cx, y: Y, z: cz, rx: 1, rz: 0 }, bw = 0.9 + R() * 0.6;

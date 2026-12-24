@@ -1,23 +1,24 @@
 # Slice by Slice
 
-A pizza-review map of New York City and Hoboken: 13 pizzerias on a little isometric 3D city you can spin around. Each one is a storefront with a pin, and clicking it opens a card for my rating, review and photos.
+A pizza-review map of New York City and Hoboken: 13 pizzerias in a realistic little 3D city you can fly around. Each one is a storefront with a pin, and clicking it opens a card for my rating, review and photos.
 
 **[Open the map →](https://utkarshraj11.github.io/slicebyslice/)**
 
-[![The whole map: Hoboken, Manhattan and Brooklyn on one floating tile](docs/overview.png)](https://utkarshraj11.github.io/slicebyslice/)
+[![The whole map: Hoboken, Manhattan and Brooklyn from the air](docs/overview.jpg)](https://utkarshraj11.github.io/slicebyslice/)
 
 > The ratings, reviews and photos are still to come, so the cards say "coming soon" for now.
 
 ## What's on it
 
-- **One connected city.** Hoboken, Manhattan and Brooklyn are in their real places, with distances shortened to fit. Landmarks include the Brooklyn Bridge, the Empire State Building, Hoboken Terminal and the Statue of Liberty.
+- **One connected city.** Hoboken, Manhattan and Brooklyn are in their real places, with distances shortened to fit. Clouds cover everything without a pizzeria, like the locked part of a game map. Landmarks include the Brooklyn Bridge, the Empire State Building, Central Park, Prospect Park, Hoboken Terminal and the Statue of Liberty.
 - **Real storefront rows.** Each pizzeria is on its real street and side. It and its neighbours are modelled on public building records and street photos, though a few facades are still guesses.
-- **Two styles, three times of day.** Switch between pixel art and a hand-drawn sketch, in day, dusk or night.
+- **Day and dusk.** Switch the light; at dusk the windows and street lamps come on. Traffic, trains and ferries keep moving.
+- **A street to stand on.** At Joe's you can step onto Carmine St, look around, and go inside. The other pizzerias don't have this yet.
 - **A link for every place.** [`#joes`](https://utkarshraj11.github.io/slicebyslice/#joes) opens a pizzeria and [`#village`](https://utkarshraj11.github.io/slicebyslice/#village) opens a neighborhood.
 
-| Pixel | Sketch | Night |
+| Hoboken | Joe's Pizza | Dusk |
 |---|---|---|
-| ![West Village in the pixel style](docs/village.jpg) | ![West Village in the sketch style](docs/village-sketch.jpg) | ![DUMBO at night](docs/dumbo-night.jpg) |
+| ![Hoboken, its terminal and the Hudson](docs/hoboken.jpg) | ![Joe's Pizza with its review card open](docs/joes.jpg) | ![The Financial District at dusk](docs/dusk.jpg) |
 
 ## The pizzerias
 
@@ -78,10 +79,11 @@ Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is
 | Path | What it does |
 |---|---|
 | `src/data/` | Places, the real storefront rows, building data |
-| `src/world/layout.ts` | The map itself, placed by hand, one section per neighborhood |
-| `src/world/kit.ts` | The builder: buildings, trees, roads, cars, boats |
-| `src/world/map.ts` | Rendering, light, camera, input, pins |
-| `src/world/sketch.ts` | The sketch style |
+| `src/air/plan.ts` | The street plan of every neighborhood |
+| `src/air/city.ts` | Turns the plan into buildings, streets, traffic and trees |
+| `src/air/landmarks.ts`, the files named after each area, `shores.ts`, `clouds.ts` | Landmarks, the land across the rivers, and the clouds where the map ends |
+| `src/air/air.ts`, `mats.ts` | Rendering, light, camera, input, pins, materials |
+| `src/street/` | The street outside Joe's |
 | `src/components/`, `src/store.ts` | Review card, list, buttons and app state |
 | `tools/` | Screenshots, and the scripts that fetched the building data and photos |
 
@@ -91,5 +93,6 @@ Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is
 
 - Building data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, NYC Open Data, NJGIN
 - Street photos used as reference: Mapillary, Wikimedia Commons
-- Aerial photos for the sketch-style roofs: NYS ITS, NJOGIS
-- Visual inspiration: [Pocket City](https://april-zhu.com/pocketcity) and [isometriccities.com](https://isometriccities.com)
+- Roof colors read from aerial photos: NYS ITS, NJOGIS
+- Textures and sky: [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com) (CC0)
+- Visual inspiration: [Bike Around NYC](http://bikearoundnyc.com)

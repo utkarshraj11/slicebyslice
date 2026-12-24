@@ -1,60 +1,50 @@
 import { useEffect, useRef, useState } from 'react';
-import { createMap, type MapHandle } from '../world/map';
-import { attachMap, mapView, openPlace, focusHood, tapBackground, syncRot, getState } from '../store';
+import type { MapHandle } from '../air/air';
+import { attachMap, mapView, openPlace, focusHood, tapBackground, syncRot, getState, useStore } from '../store';
 
-const TOD = ['☀ Day', '◐ Dusk', '☾ Night'];
-const STYLES = ['▦ Pixel', '✎ Sketch'];
+const TOD = ['☀ Day', '◐ Dusk'];
 
-/** The map. React renders an empty host and overlay once; the engine (world/map.ts) owns the canvas, pins and labels. */
+/** The map. React renders an empty host and overlay once; the engine (air/air.ts, loaded on demand) owns the canvas, pins and labels. */
 export function MapView() {
-  const host = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null);
-  const [tod, setTod] = useState(0), [style, setStyle] = useState(0); // Pixel, Day on every screen
-  const map = useRef<MapHandle | null>(null), bar = useRef<HTMLDivElement>(null), barLabel = useRef<HTMLSpanElement>(null), pct = useRef<HTMLSpanElement>(null);
-
-  const [failed, setFailed] = useState(false);
+  const host = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null), map = useRef<MapHandle | null>(null);
+  const bar = useRef<HTMLDivElement>(null), barLabel = useRef<HTMLSpanElement>(null), pct = useRef<HTMLSpanElement>(null);
+  const [tod, setTod] = useState(0), time = useRef(0), [state, setState] = useState<number | 'ready' | 'failed' | 'nogl'>(0);
+  const street = useStore().street, [wanted, setWanted] = useState(!street); // a link straight to a street builds the city only once you leave it
+  useEffect(() => { if (!street) setWanted(true); }, [street]);
 
   useEffect(() => {
-    let m: MapHandle;
-    try { m = createMap(host.current!, overlay.current!, {
-      getView: mapView,
-      onPin: openPlace,
-      onHood: focusHood,
-      onBackground: tapBackground,
-      onRotate: syncRot,
+    if (!wanted) return;
+    if (!document.createElement('canvas').getContext('webgl2')) { setState('nogl'); return; } // the list and the cards still work
+    const ctl = new AbortController(); let m: MapHandle | null = null; setState(0);
+    import('../air/air').then(a => a.createAir(host.current!, overlay.current!, {
+      getView: mapView, onPin: openPlace, onHood: focusHood, onBackground: tapBackground, onRotate: syncRot,
       // written straight to the DOM: this runs on camera frames
-      onScale: (m, px, z) => {
-        bar.current!.style.width = px.toFixed(1) + 'px';
-        barLabel.current!.textContent = m >= 1000 ? m / 1000 + ' km' : m + ' m';
-        pct.current!.textContent = z + '%';
-      },
-    }, getState().rot); } catch (e) { console.error(e); setFailed(true); return; } // no WebGL: the list and the cards still work
-    map.current = m;
-    const s = getState();
-    m.setOverview(s.mode === 'overview');
-    m.setActivePin(s.curPlace);
-    m.setStyle(style);
-    attachMap(m);
-    return () => { attachMap(null); map.current = null; m.destroy(); };
-  }, []);
+      onScale: (m, px, z) => { bar.current!.style.width = px.toFixed(1) + 'px'; barLabel.current!.textContent = m >= 1000 ? m / 1000 + ' km' : m + ' m'; pct.current!.textContent = z + '%'; },
+    }, getState().rot, { base: import.meta.env.BASE_URL, still: matchMedia('(prefers-reduced-motion: reduce)').matches, signal: ctl.signal, onProgress: k => { if (!ctl.signal.aborted) setState(Math.round(k * 100)); } }))
+      .then(h => {
+        if (ctl.signal.aborted) return h?.destroy(); if (!h) return;
+        const s = getState(); map.current = m = h; attachMap(h); h.setTime(time.current); h.setOverview(s.mode === 'overview'); h.setActivePin(s.curPlace); h.refit(0); if (s.street) h.pause(true); setState('ready');
+      })
+      .catch(e => { if (!ctl.signal.aborted) { console.error(e); setState('failed'); } });
+    return () => { ctl.abort(); attachMap(null); map.current = null; m?.destroy(); };
+  }, [wanted]);
 
-  const nextTod = () => { const k = (tod + 1) % TOD.length; setTod(k); map.current?.setTime(k); };
-  const nextStyle = () => { const k = (style + 1) % STYLES.length; setStyle(k); map.current?.setStyle(k); };
+  const nextTod = () => { const k = time.current = (tod + 1) % TOD.length; setTod(k); map.current?.setTime(k); }, ready = state === 'ready';
   return (<>
-    <div id="map" ref={host} role="application" aria-label="Isometric map of New York City and Hoboken pizza spots" />
-    <div className="overlay" ref={overlay} />
-    {failed ? <p className="nomap" role="alert">The 3D map can’t be drawn in this browser (it needs WebGL). Every spot is still in the list.</p> : <>
-    <div className="looks" role="group" aria-label="Look">
-      <button onClick={nextStyle} title="Switch between pixel art and a hand-drawn sketch">{STYLES[style]}</button>
-      <button onClick={nextTod} title="Change the light">{TOD[tod]}</button>
+    <div id="map" className={ready ? 'ready' : ''} ref={host} role="application" aria-label="Map of New York City and Hoboken pizza spots" />
+    <div className="overlay" ref={overlay} hidden={!ready} />
+    {typeof state === 'number' && <p className="airload" role="status">Building the city… {state}%</p>}
+    {state === 'failed' && <p className="nomap" role="alert">The map could not load. Reload the page to try again. Every spot is still in the list.</p>}
+    {state === 'nogl' && <p className="nomap" role="alert">The 3D map can’t be drawn in this browser (it needs WebGL). Every spot is still in the list.</p>}
+    <div className="mapui" hidden={!ready}>
+      <div className="looks"><button onClick={nextTod} title="Change the light">{TOD[tod]}</button></div>
+      <p className="credits">© OpenStreetMap contributors · NYC Open Data · NJGIN · Mapillary · Wikimedia Commons</p>
+      <div className="scalebar" aria-hidden="true"><span ref={barLabel} /><div ref={bar} /></div>
+      <div className="zoomctl" role="group" aria-label="Zoom">
+        <button aria-label="Zoom in" title="Zoom in" onClick={() => map.current?.zoomBy(1 / 1.5)}>+</button>
+        <span ref={pct} />
+        <button aria-label="Zoom out" title="Zoom out" onClick={() => map.current?.zoomBy(1.5)}>−</button>
+      </div>
     </div>
-    {/* the real rows show in both styles; the real context and its aerial roofs only in Sketch */}
-    <p className="credits">© OpenStreetMap contributors · NYC Open Data · NJGIN · Mapillary · Wikimedia Commons{style === 1 && ' · NYS ITS / NJOGIS aerials'}</p>
-    <div className="scalebar" aria-hidden="true"><span ref={barLabel} /><div ref={bar} /></div>
-    <div className="zoomctl" role="group" aria-label="Zoom">
-      <button aria-label="Zoom in" title="Zoom in" onClick={() => map.current?.zoomBy(1 / 1.5)}>+</button>
-      <span ref={pct} />
-      <button aria-label="Zoom out" title="Zoom out" onClick={() => map.current?.zoomBy(1.5)}>−</button>
-    </div>
-    </>}
   </>);
 }
