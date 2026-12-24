@@ -98,6 +98,20 @@ if (!a.mobile) {
   await pg.click('.compass .dial'); await drawn();
   if ((await north()) !== n0) errs.push(`FAIL: compass reset left the view at ${await north()}, expected ${n0}`);
 
+  // a full turn, zoomed in a little: neighbourhood labels stay where they are beside their pins, not leaping from side to side (12 leaps before they kept their spot, 4 since)
+  await pg.mouse.move(450, 300); await pg.mouse.wheel(0, -240); await drawn();
+  const labels = () => pg.evaluate(() => Object.fromEntries([...document.querySelectorAll('.hlabel')].map(e => {
+    const q = e.getBoundingClientRect(), own = [...document.querySelectorAll(`.pin3[data-hood=${e.dataset.hood}]`)].filter(p => p.style.display !== 'none').map(p => p.getBoundingClientRect()), mid = v => (Math.min(...v) + Math.max(...v)) / 2;
+    return [e.dataset.hood, q.width && getComputedStyle(e).visibility !== 'hidden' && q.right > 0 && q.left < innerWidth && q.bottom > 0 && q.top < innerHeight ? [q.left - mid(own.map(r => r.left)), q.top - mid(own.map(r => r.top))] : null];
+  })));
+  let leaps = 0, was = await labels();
+  for (let i = 0; i < 6; i++) { // six drags of a sixth of a turn
+    await pg.mouse.move(350, 300); await pg.mouse.down(); await pg.mouse.move(358, 300);
+    for (let k = 1; k <= 8; k++) { await pg.mouse.move(358 + k * 24, 300); await drawn(); const now = await labels(); for (const h in now) if (was[h] && now[h] && Math.hypot(now[h][0] - was[h][0], now[h][1] - was[h][1]) > 80) leaps++; was = now; }
+    await pg.mouse.up();
+  }
+  if (leaps > 7) errs.push(`FAIL: neighbourhood labels leapt ${leaps} times in one turn`);
+
   // a press beside a pin, released over it: moving on with no button held must not turn the map
   await pg.evaluate(() => { location.hash = 'village'; }); await drawn();
   const at = await pg.waitForFunction(() => {

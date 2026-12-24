@@ -29,15 +29,21 @@ export function airMaterials(M: Mats['M']) {
   /* ---------- ground ---------- */
   M.road = std(); patch(M.road, 'float a=fbm(vW.xz*.021),b=fbm(vW.xz*.33+7.),c=vn(vW.xz*2.7);diffuseColor.rgb*=mix(.74,1.2,a)*mix(.86,1.12,b)*mix(.95,1.05,c);float k=fbm(vW.xz*.09+40.);diffuseColor.rgb*=mix(1.,.8,smoothstep(.56,.6,k));');
   M.pave = std(); patch(M.pave, 'float a=fbm(vW.xz*.05),b=fbm(vW.xz*.7);diffuseColor.rgb*=mix(.8,1.14,a)*mix(.88,1.1,b);');
+  // pavement along a street front (uv: metres along it, metres in from the road): a granite kerb, concrete flags in two rows, some newer than others
+  M.flag = std(); patch(M.flag, `vec2 w=max(fwidth(vRm),vec2(.001)),g=(vRm-vec2(0.,.2))/vec2(1.5,1.4),f=fract(g),e=w/vec2(1.5,1.4);float h=h21(floor(g)),kerb=1.-smoothstep(.2-w.y,.2+w.y,vRm.y),far=smoothstep(.25,.9,max(e.x,e.y));
+    float flag=mix(.8,1.06,h)*mix(1.,1.22,step(.9,h));diffuseColor.rgb*=mix(mix(flag,.95,far)*(1.-.5*max(bar(f.x,0.,.03,e.x),bar(f.y,0.,.03,e.y))),mix(1.12,.7,bar(fract(vRm.x/1.8),0.,.02,w.x/1.8)),kerb);
+    float a=fbm(vW.xz*.05),b=fbm(vW.xz*.7);diffuseColor.rgb*=mix(.84,1.12,a)*mix(.84,1.12,b)*mix(.86,1.,smoothstep(3.,2.5,vRm.y));`, '', s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;' + BAR);
+  });
   M.yard = std(); patch(M.yard, `float n=fbm(vW.xz*.16),m=vn(vW.xz*1.1);vec3 g=mix(vec3(.052,.085,.028),vec3(.12,.15,.05),m);vec3 e=mix(vec3(.2,.19,.17),vec3(.33,.31,.28),m);
     diffuseColor.rgb*=mix(e,g,smoothstep(.42,.52,n));`);
   M.lawn = std(); patch(M.lawn, 'float a=fbm(vW.xz*.045),b=fbm(vW.xz*.5),c=vn(vW.xz*3.);diffuseColor.rgb*=mix(.72,1.25,a)*mix(.82,1.14,b)*mix(.9,1.1,c);');
   M.paint2 = std({ roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   patch(M.paint2, 'diffuseColor.a=smoothstep(.2,.55,fbm(vW.xz*1.7)*.6+.25)*.8;'); M.paint2.userData.noCast = true;
   M.land = std(); patch(M.land, 'float a=fbm(vW.xz*.02),b=fbm(vW.xz*.2);diffuseColor.rgb*=mix(.7,1.2,a)*mix(.8,1.15,b);');
-  for (const k of ['road', 'pave', 'yard', 'lawn', 'land']) M[k].userData.noCast = true;
-  // street lamps: at dusk the roadway and the pavements glow in warm pools
-  for (const [k, v] of [['road', 2.6], ['pave', 1.1], ['land', 1.1]] as const) glow(M[k], `float p=vn(vW.xz*.09+3.);p*=p;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.6,.28)*uNight*uNight*(.07+1.7*p*p)*${v.toFixed(1)};`);
+  for (const k of ['road', 'pave', 'flag', 'yard', 'lawn', 'land']) M[k].userData.noCast = true;
+  // street lamps: at dusk the roadway, its paint and the pavements glow in warm pools
+  for (const [k, v] of [['road', 2.6], ['pave', 1.1], ['flag', 1.1], ['paint2', 1.1], ['land', 1.1]] as const) glow(M[k], `float p=vn(vW.xz*.09+3.);p*=p;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.6,.28)*uNight*uNight*(.07+1.7*p*p)*${v.toFixed(1)};`);
 
   /* ---------- roofs: silver paint, gravel and tar with patches and seams ---------- */
   M.top = std({ roughness: 0.9 });
@@ -69,6 +75,15 @@ export function airMaterials(M: Mats['M']) {
   /* ---------- trees seen from above: a lumpy crown, dark in its folds ---------- */
   M.crown = std({ roughness: 1, envMapIntensity: 0.8 });
   patch(M.crown, `float a=vn(vW.xz*1.6+vW.y*1.1),b=vn(vW.xz*4.3+vW.y*3.7+9.);diffuseColor.rgb*=mix(.5,1.35,a*.6+b*.4)*mix(.45,1.12,smoothstep(-.7,.8,vWN.y));`, '', s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(vec3(vn(vW.xy*2.9),vn(vW.yz*2.9+3.),vn(vW.zx*2.9+6.))-.5)*1.5);'); });
+
+  /* ---------- walkers ----------  limb = which way a part swings, the height it hangs from, what colours it (0 its own, 1 coat, 2 trousers, 3 skin and hair).
+     A step is as long as the way walked, so feet don't slide: the phase is the distance along the street. */
+  M.folk = std({ roughness: 0.85 });
+  patch(M.folk, '', '', s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 limb;')
+    .replace('#include <color_vertex>', 'float who=fract(float(gl_InstanceID)*.618034);vColor=color*(limb.z<.5?vec3(1.):limb.z<1.5?instanceColor:limb.z<2.5?mix(vec3(.025,.03,.045),vec3(.17,.15,.12),who*who):mix(vec3(.62,.38,.27),vec3(.13,.07,.045),fract(who*7.)));')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec2 way=instanceMatrix[0].xz;float ph=dot(instanceMatrix[3].xz,way)/max(.001,length(way))*4.4+who*6.283,a=sin(ph)*.42*limb.x,hang=limb.y-position.y;
+      transformed.x+=sin(a)*hang;transformed.y+=(1.-cos(a))*hang+(limb.y>0.?abs(cos(ph))*.03:0.);`); });
 
   /* ---------- water ---------- */
   M.river = std({ color: '#2f4a55', vertexColors: false, roughness: 0.16, metalness: 0.0 });

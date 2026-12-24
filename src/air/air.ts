@@ -48,7 +48,7 @@ const pinSvg = (rating: number | null) => `<svg viewBox="-15 -42 30 44" width="3
 
 const FOV = 38, TURN = 0.0055, TILT = 0.0035, IDLE = 6, DRIFT = 0.03, SPIN_MAX = 2, SPIN_DECAY = 5;
 /** How far the ground point the camera looks at may wander, and what each view frames: centre, radius, tilt. */
-const REACH = { x0: -1300, x1: 1400, z0: -1750, z1: 1080 };
+const REACH = { x0: -1300, x1: 1400, z0: -1750, z1: 1200 };
 interface Shot { at: [number, number, number]; r: number; pitch: number }
 const WHOLE: Shot = { at: [60, 0, -180], r: 900, pitch: 0.5 };
 /** An upright screen looks from the south-east, over Brooklyn: from there the pins take the least width. */
@@ -94,7 +94,8 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
     const a = ao as unknown as { _renderGBuffer: boolean; gtaoMaterial: THREE.ShaderMaterial; pdMaterial: THREE.ShaderMaterial }; a._renderGBuffer = false;
     for (const m of [a.gtaoMaterial, a.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.uniforms.tDepth.value = rt.depthTexture; m.needsUpdate = true; } }
   const veil = cloudPass(renderer, city.root, rt.depthTexture!, soft ? 512 : phone ? 1024 : 2048), bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.6, 1.3), out = new OutputPass(); out.renderToScreen = true;
-  const size = () => { W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H); const w = Math.round(W * dpr), h = Math.round(H * dpr); rt.setSize(w, h); rt2.setSize(w, h); ao?.setSize(w >> 1, h >> 1); bloom.setSize(w / 2, h / 2); dirty = true; };
+  /** Resizing wipes the canvas: only call this where a draw follows in the same frame. */
+  const size = () => { if (fence) { gl.deleteSync(fence); fence = null; } W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H); const w = Math.round(W * dpr), h = Math.round(H * dpr); rt.setSize(w, h); rt2.setSize(w, h); ao?.setSize(w >> 1, h >> 1); bloom.setSize(w / 2, h / 2); dirty = true; };
   const draw = () => {
     renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); let src = rt;
     if (ao && dist < 1900) { ao.blendIntensity = 0.9 * Math.min(1, (1900 - dist) / 700); ao.render(renderer, rt2, rt, 0, false); src = rt2; } // a few pixels wide from higher up: not worth its time
@@ -137,21 +138,25 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
 
   /* ---------- pins and labels ---------- */
   const pins: Record<string, HTMLButtonElement> = {}, labels: Partial<Record<HoodId, HTMLButtonElement>> = {}, v3 = new THREE.Vector3(), esc = (s: string) => s.replace(/</g, '&lt;');
-  for (const p of PLACES) if (city.spots[p.id]) { const b = document.createElement('button'); b.className = 'pin3'; b.dataset.id = p.id; b.setAttribute('aria-label', `${p.name}${p.rating != null ? `, rated ${p.rating} out of ${RATING_MAX}` : ''}, open review`); b.innerHTML = pinSvg(p.rating) + `<span class="tag">${esc(p.name)}</span>`; b.onclick = () => cb.onPin(p.id); overlay.appendChild(b); pins[p.id] = b; }
-  for (const h of Object.keys(HOOD) as HoodId[]) { const n = PLACES.filter(p => p.hood === h && city.spots[p.id]).length, b = document.createElement('button'); b.className = 'hlabel'; b.innerHTML = `<i style="background:${HOODS[h].color}"></i><b>${HOODS[h].name}</b><small>${HOODS[h].sub} · ${n} spot${n > 1 ? 's' : ''}</small>`; b.onclick = () => cb.onHood(h); overlay.appendChild(b); labels[h] = b; }
+  for (const p of PLACES) if (city.spots[p.id]) { const b = document.createElement('button'); b.className = 'pin3'; b.dataset.id = p.id; b.dataset.hood = p.hood; b.setAttribute('aria-label', `${p.name}${p.rating != null ? `, rated ${p.rating} out of ${RATING_MAX}` : ''}, open review`); b.innerHTML = pinSvg(p.rating) + `<span class="tag">${esc(p.name)}</span>`; b.onclick = () => cb.onPin(p.id); overlay.appendChild(b); pins[p.id] = b; }
+  for (const h of Object.keys(HOOD) as HoodId[]) { const n = PLACES.filter(p => p.hood === h && city.spots[p.id]).length, b = document.createElement('button'); b.className = 'hlabel'; b.dataset.hood = h; b.innerHTML = `<i style="background:${HOODS[h].color}"></i><b>${HOODS[h].name}</b><small>${HOODS[h].sub} · ${n} spot${n > 1 ? 's' : ''}</small>`; b.onclick = () => cb.onHood(h); overlay.appendChild(b); labels[h] = b; }
   const toScreen = (x: number, y: number, z: number) => { v3.set(x, y, z).project(cam); return [((v3.x + 1) / 2) * W, ((1 - v3.y) / 2) * H, v3.z] as const; };
   type Box = [number, number, number, number]; const hit = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], hoodOf = Object.fromEntries(PLACES.map(p => [p.id, p.hood])), widths = new Map<HTMLElement, [number, number]>(), sized = (e: HTMLElement) => { let s = widths.get(e); if (!s?.[0]) widths.set(e, (s = [e.offsetWidth, e.offsetHeight])); return s; };
   void document.fonts?.ready.then(() => { widths.clear(); dirty = true; });
+  const slot: Partial<Record<HoodId, number>> = {}; // which of its spots each neighbourhood label stands in, -1 none
   function overlays() {
-    const ids = Object.keys(pins).sort((a, b) => +(b === active) - +(a === active)), at: Record<string, Box> = {}, taken: Box[] = [];
-    for (const id of ids) { const p = city.spots[id].pos, [x, y, z] = toScreen(p.x, p.y + Math.min(14, dist * 0.02), p.z); pins[id].style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; pins[id].style.display = z > 1 ? 'none' : ''; at[id] = [x - 16, y - 46, x + 16, y + 2]; }
+    const all = Object.keys(pins).sort((a, b) => +(b === active) - +(a === active)), at: Record<string, Box> = {}, taken: Box[] = [];
+    for (const id of all) { const p = city.spots[id].pos, [x, y, z] = toScreen(p.x, p.y + Math.min(14, dist * 0.02), p.z); pins[id].style.display = z > 1 ? 'none' : ''; if (z > 1) continue; pins[id].style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; at[id] = [x - 16, y - 46, x + 16, y + 2]; } // behind the camera a point projects to a mirrored place far away
+    const ids = all.filter(id => at[id]);
     const tags = dist < 900; overlay.classList.toggle('near', tags);
-    if (tags) for (const id of ids) { const w = sized(pins[id].lastElementChild as HTMLElement)[0], [a, b] = at[id], x = a + 16, y = b - 4, R: Box = [x + 14, y, x + 14 + w, y + 20], L: Box = [x - 14 - w, y, x - 14, y + 20], ok = (r: Box) => !taken.some(q => hit(q, r)) && !ids.some(k => k !== id && hit(at[k], r)), side = id === active || ok(R) ? R : ok(L) ? L : null; pins[id].classList.toggle('tagleft', side === L); pins[id].classList.toggle('tagless', !side); if (side) taken.push(side); }
-    if (!overlay.classList.contains('ov')) return; const busy: Box[] = [...Object.values(at), ...taken];
-    for (const h in labels) { // beside its own pins: below them, else above, else at a side
-      const e = labels[h as HoodId]!, [w, t] = sized(e), own = ids.filter(id => hoodOf[id] === h).map(id => at[id]), L = Math.min(...own.map(q => q[0])), T = Math.min(...own.map(q => q[1])), R = Math.max(...own.map(q => q[2])), B = Math.max(...own.map(q => q[3])), x = (L + R) / 2, y = (T + B - t) / 2;
-      const spot = [[x, B + 5], [x, T - t - 5], [R + 5 + w / 2, y], [L - 5 - w / 2, y], [R + w / 2 - 12, B + 5], [L - w / 2 + 12, B + 5], [R + w / 2 - 12, T - t - 5], [L - w / 2 + 12, T - t - 5], [x, B + 40]].map(([a, b]) => [a - w / 2, b, a + w / 2, b + t] as Box).find(r => !busy.some(q => hit(q, r)) && r[0] > 4 && r[2] < W - 4 && (W >= 760 || r[3] < H - 196)); // on a phone the buttons are down there
-      e.classList.toggle('crowded', !spot); if (spot) { busy.push(spot); e.style.transform = `translate(${((spot[0] + spot[2]) / 2).toFixed(1)}px,${spot[1].toFixed(1)}px)`; } }
+    if (tags) for (const id of ids) { const w = sized(pins[id].lastElementChild as HTMLElement)[0], [a, b] = at[id], x = a + 16, y = b - 4, R: Box = [x + 14, y, x + 14 + w, y + 20], L: Box = [x - 14 - w, y, x - 14, y + 20], ok = (r: Box) => !taken.some(q => hit(q, r)) && !ids.some(k => k !== id && hit(at[k], r)), was = pins[id].classList.contains('tagleft'), side = id === active ? R : (was ? [L, R] : [R, L]).find(ok) ?? null; pins[id].classList.toggle('tagleft', side === L); pins[id].classList.toggle('tagless', !side); if (side) taken.push(side); }
+    if (tags || !overlay.classList.contains('ov')) return; const busy: Box[] = Object.values(at), left = new Set(Object.keys(labels) as HoodId[]);
+    for (const stay of [true, false]) for (const h of left) { // beside its own pins: below them, else above, else at a side. Those whose spot is still free keep it, then the others choose
+      const e = labels[h]!, [w, t] = sized(e), mine = all.filter(id => hoodOf[id] === h), own = mine.flatMap(id => at[id] ? [at[id]] : []), L = Math.min(...own.map(q => q[0])), T = Math.min(...own.map(q => q[1])), R = Math.max(...own.map(q => q[2])), B = Math.max(...own.map(q => q[3])), x = (L + R) / 2, y = (T + B - t) / 2;
+      const spots = [[x, B + 5], [x, T - t - 5], [R + 5 + w / 2, y], [L - 5 - w / 2, y], [R + w / 2 - 12, B + 5], [L - w / 2 + 12, B + 5], [R + w / 2 - 12, T - t - 5], [L - w / 2 + 12, T - t - 5], [x, B + 40]].map(([a, b]) => [a - w / 2, b, a + w / 2, b + t] as Box), seen = (r: Box) => hit(r, [0, 0, W, H]), free = (r?: Box) => !!r && own.length === mine.length && (W >= 760 || r[3] < H - 196) && !busy.some(q => hit(q, r)); // on a phone the buttons are down there
+      const was = slot[h] ?? -1, i = free(spots[was]) && seen(spots[was]) ? was : stay || !own.every(seen) ? -1 : spots.findIndex(r => free(r) && r[0] > 4 && r[2] < W - 4 && r[1] > 4 && r[3] < H - 4); // it slides off the screen with its pins, but a new spot lies fully on it
+      if (stay && i < 0) continue; left.delete(h);
+      slot[h] = i; e.classList.toggle('crowded', i < 0); if (i < 0) continue; const r = spots[i]; busy.push(r); e.style.transform = `translate(${((r[0] + r[2]) / 2).toFixed(1)}px,${r[1].toFixed(1)}px)`; if (i !== was && !o.still) e.animate({ opacity: [0, 1] }, 250); } // it fades in at a new spot instead of jumping there
   }
 
   /* ---------- input: drag turns and tilts, wheel and pinch zoom, two fingers or right-drag move ---------- */
@@ -177,7 +182,7 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
   /* ---------- what moves ---------- */
   const mat = new THREE.Matrix4(), sunk: Record<string, number> = {};
   function move(dt: number) {
-    for (const t of city.traffic) { const a = t.mesh.instanceMatrix.array as Float32Array; t.cars.forEach((c, i) => { const { l } = c; c.t = (c.t + c.v * dt) % l.L; const k = Math.min(1, c.t / 4, (l.L - c.t) / 4); mat.set(l.dx * k, 0, -l.dz * k, l.x + l.dx * c.t - l.dz * c.o, 0, k, 0, 0.03, l.dz * k, 0, l.dx * k, l.z + l.dz * c.t + l.dx * c.o, 0, 0, 0, 1); mat.toArray(a, i * 16); }); t.mesh.instanceMatrix.needsUpdate = true; }
+    for (const t of city.traffic) { const a = t.mesh.instanceMatrix.array as Float32Array; t.cars.forEach((c, i) => { const { l } = c; c.t = (c.t + c.v * dt) % l.L; const k = Math.min(1, c.t / t.ramp, (l.L - c.t) / t.ramp); mat.set(l.dx * k, 0, -l.dz * k, l.x + l.dx * c.t - l.dz * c.o, 0, k, 0, t.y, l.dz * k, 0, l.dx * k, l.z + l.dz * c.t + l.dx * c.o, 0, 0, 0, 1); mat.toArray(a, i * 16); }); t.mesh.instanceMatrix.needsUpdate = true; }
     for (const m of city.movers) { const L = Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]); m.t = (m.t + (m.v * dt) / L) % 1; m.o.position.set(m.a[0] + (m.b[0] - m.a[0]) * m.t, m.o.position.y, m.a[1] + (m.b[1] - m.a[1]) * m.t); }
   }
   /** Sink what hides the open pizzeria, raise the rest. */
@@ -189,8 +194,8 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
     if (anim) { anim.t = Math.min(1, anim.t + (dt * 1000) / anim.dur); const e = ease(anim.t), { a, b } = anim; target.lerpVectors(a[0], b[0], e); dist = Math.exp(Math.log(a[1]) + (Math.log(b[1]) - Math.log(a[1])) * e) * (1 + anim.bump * Math.sin(Math.PI * e)); theta = a[2] + (b[2] - a[2]) * e; pitch = a[3] + (b[3] - a[3]) * e; shift = [a[4][0] + (b[4][0] - a[4][0]) * e, a[4][1] + (b[4][1] - a[4][1]) * e]; if (anim.t === 1) { const d = anim.done; anim = null; d?.(); } }
     else if (!drag && !o.still) { if (Math.abs(spin) > 0.02) { theta += spin * dt; spin *= Math.exp(-SPIN_DECAY * dt); } else if (overlay.classList.contains('ov') && !cb.getView().panelOpen && now - lastInput > IDLE * 1000) { theta -= DRIFT * dt; keep = true; } }
     if (!anim) { const k = ((Math.round((-Math.PI / 4 - theta) / (Math.PI / 2)) % 4) + 4) % 4; if (k !== synced) { synced = rotK = k; cb.onRotate(k); } }
-    apply(); draw(); overlays(); dirty = false; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
     if (anim) frames = 0; else if (frames++ > 40 && raw < 400) { slow = slow * 0.98 + raw * 0.02; if (slow > 22 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); slow = 12; frames = 0; size(); } } // shed pixels on a slow GPU; flights redraw shadows, so they don't count
+    apply(); draw(); overlays(); dirty = false; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   };
   host.appendChild(el); size(); setTime(0); move(0); refit(0); o.onProgress(0.97); await new Promise(r => setTimeout(r)); draw();
   const warm = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!; gl.flush(); for (let i = 0; i < 200 && gl.clientWaitSync(warm, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise(r => setTimeout(r, 50)); gl.deleteSync(warm); if (o.signal.aborted) return quit();

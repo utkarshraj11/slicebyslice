@@ -188,7 +188,8 @@ export async function loadMaterials(base: string, onProgress: (k: number) => voi
     vec3 d=vec3(dot(V,R),V.y,-dot(V,N));d.z=max(d.z,.02);
     float W=vEx.x,H=vEx.y,sd=vEx.z,kd=vEx.w;float D=kd>.5?6.5:3.6;
     float x0=kd>.5?-1.6:-.9,x1=W-x0,y0=kd>.5?-.35:-.85,y1=H+(kd>.5?.2:.45);
-    vec3 o=vec3(vRm,0.);vec3 lo=vec3(x0,y0,0.),hi=vec3(x1,y1,D);vec3 t=max((lo-o)/d,(hi-o)/d);float tm=min(min(t.x,t.y),t.z);vec3 p=o+d*tm;
+    vec3 o=vec3(clamp(vRm,vec2(0.),vec2(W,H)),0.); // from afar a pixel can lie past the pane's edge: behind it the light below runs to infinity, and bloom turns the whole frame black
+    vec3 lo=vec3(x0,y0,0.),hi=vec3(x1,y1,D);vec3 t=max((lo-o)/d,(hi-o)/d);float tm=min(min(t.x,t.y),t.z);vec3 p=o+d*tm;
     sd+=kd;float s1=h21(vec2(sd,1.3)),s2=h21(vec2(sd,7.7)),s3=h21(vec2(sd,3.9)),s4=h21(vec2(sd,11.1));
     vec3 wall=mix(vec3(.62,.55,.45),mix(vec3(.45,.5,.52),vec3(.66,.6,.52),s2),s1);vec3 c;
     if(tm==t.z){c=wall;vec2 q=vec2(p.x-W*s3,p.y-H*.5);

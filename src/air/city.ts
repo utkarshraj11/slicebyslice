@@ -201,9 +201,10 @@ function lanes(st: Street[]): Lane[] {
   return st.flatMap(s => {
     const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L, gaps: [number, number][] = [];
     for (const o of st) if (o !== s) for (const e of [o.a, o.b]) { const t = (e[0] - s.a[0]) * dx + (e[1] - s.a[1]) * dz, d = Math.abs((e[0] - s.a[0]) * dz - (e[1] - s.a[1]) * dx); if (d < s.w / 2 + 2 && t > 1 && t < L - 1) { const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]), k = o.w / 2 / Math.max(0.5, Math.abs(((o.b[0] - o.a[0]) * dz - (o.b[1] - o.a[1]) * dx) / l)); gaps.push([t - k, t + k]); } }
-    gaps.sort((p, q) => p[0] - q[0]); const out: Lane[] = []; let t = 0, x0 = false;
+    const meets = (e: readonly [number, number]) => st.some(o => { if (o === s) return false; const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]), ox = (o.b[0] - o.a[0]) / l, oz = (o.b[1] - o.a[1]) / l, t = (e[0] - o.a[0]) * ox + (e[1] - o.a[1]) * oz; return t > 1 && t < l - 1 && Math.abs((e[0] - o.a[0]) * oz - (e[1] - o.a[1]) * ox) < o.w / 2 + 2 && Math.abs(ox * dx + oz * dz) < 0.8; });
+    gaps.sort((p, q) => p[0] - q[0]); const out: Lane[] = []; let t = 0, x0 = meets(s.a);
     const put = (a: number, b: number, x1: boolean) => { if (b - a > 6) out.push({ a: [s.a[0] + dx * a, s.a[1] + dz * a], b: [s.a[0] + dx * b, s.a[1] + dz * b], w: s.w, name: s.name, x0, x1 }); };
-    for (const [a, b] of gaps) { if (a > t) put(t, a, true); if (b > t) { t = b; x0 = true; } } put(t, L, false); return out;
+    for (const [a, b] of gaps) { if (a > t) put(t, a, true); if (b > t) { t = b; x0 = true; } } put(t, L, meets(s.b)); return out;
   });
 }
 
@@ -239,23 +240,30 @@ function carShape(kind: 'car' | 'bus') {
   const s = kind === 'car' ? 1 : 2.6; B.quad('c', [-2.5 * s, 0.02, 1.05 * Math.min(s, 1.3)], [2.5 * s, 0.02, 1.05 * Math.min(s, 1.3)], [2.5 * s, 0.02, -1.05 * Math.min(s, 1.3)], [-2.5 * s, 0.02, -1.05 * Math.min(s, 1.3)], [0.012, 0.013, 0.015]);
   return plain(B.buf('c'));
 }
-/** A walker: legs, coat, head. */
+/** A walker facing +x. `limb` (see `folk` in mats.ts) says how each part swings and what colours it. */
 function person() {
-  const B = new Batch({}), f: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, D: Col = [0.16, 0.17, 0.2]; for (const s of [-1, 1]) B.box('c', f, -0.09 + s * 0.13, 0, s * 0.1 - 0.07, 0.09 + s * 0.13, 0.86, s * 0.1 + 0.07, D); B.box('c', f, -0.14, 0.78, -0.21, 0.14, 1.47, 0.21, [1, 1, 1]); B.box('c', f, -0.1, 1.5, -0.09, 0.11, 1.75, 0.09, [0.5, 0.36, 0.3]);
-  B.quad('c', [-0.35, 0.02, 0.3], [0.35, 0.02, 0.3], [0.35, 0.02, -0.3], [-0.35, 0.02, -0.3], [0.05, 0.05, 0.055]); return plain(B.buf('c'));
+  const B = new Batch({}), f: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, W: Col = [1, 1, 1], limb: number[] = [], b = B.buf('c'), as = (swing: number, from: number, tint: number, deep = 1) => { for (let i = limb.length; i < b.p.length; i += 3) { limb.push(swing, from, tint); b.p[i] *= deep; } };
+  B.lathe('c', 0, 0.01, 0, [[0.3, 0], [0, 0]], 10, [0.05, 0.05, 0.055]); as(0, 0, 0); // its own dark patch of ground
+  for (const s of [-1, 1]) {
+    B.box('c', f, -0.08, 0, s * 0.1 - 0.05, 0.18, 0.09, s * 0.1 + 0.05, [0.03, 0.028, 0.027]); as(s, 0.9, 0); B.tube('c', [0, 0.07, s * 0.1], [0, 0.9, s * 0.09], 0.055, 0.09, 6, W); as(s, 0.9, 2);
+    B.tube('c', [0.03, 0.92, s * 0.25], [0, 1.43, s * 0.19], 0.042, 0.055, 5, W); as(-s, 1.43, 1); B.box('c', f, 0, 0.82, s * 0.25 - 0.03, 0.06, 0.93, s * 0.25 + 0.03, W); as(-s, 1.43, 3);
+  }
+  B.lathe('c', 0, 0, 0, [[0.19, 0.74], [0.175, 1.0], [0.18, 1.12], [0.215, 1.36], [0.17, 1.46], [0.05, 1.5]], 8, W); as(0, 1, 1, 0.66);
+  B.lathe('c', 0.01, 0, 0, [[0.05, 1.46], [0.055, 1.55], [0.095, 1.61], [0.1, 1.7], [0.06, 1.8]], 7, W); as(0, 1, 3); B.lathe('c', -0.012, 0, 0, [[0.108, 1.66], [0.112, 1.74], [0.075, 1.82], [0, 1.84]], 7, [0.16, 0.13, 0.12]); as(0, 1, 3);
+  return plain(b).setAttribute('limb', new THREE.BufferAttribute(new Float32Array(limb), 3));
 }
 const plain = (b: { p: number[]; n: number[]; c: number[]; i: number[] }) => { const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', b.p], ['normal', b.n], ['color', b.c]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), 3)); g.setIndex(b.i); return g; };
 const PAINTS = ['#e9e8e4', '#e9e8e4', '#c9cbcc', '#8d9296', '#45494d', '#1d1f22', '#1d1f22', '#2b3b55', '#7a1f1f', '#4d5b49', '#b9b2a2'].map(hex), TAXI = hex('#eaa914');
 
 /* ---------- everything ---------- */
 type XY = readonly [number, number];
-interface Traffic { mesh: THREE.InstancedMesh; cars: { l: { x: number; z: number; dx: number; dz: number; L: number }; t: number; v: number; o: number }[] }
+interface Traffic { mesh: THREE.InstancedMesh; /** height of what they go on */ y: number; /** metres over which they appear and vanish at a street's end */ ramp: number; cars: { l: { x: number; z: number; dx: number; dz: number; L: number }; t: number; v: number; o: number }[] }
 export interface City { root: THREE.Group; /** detail drawn only from low down, and what stands in for it from far up */ low: THREE.Group; high: THREE.Group; spots: Record<string, Spot>; /** what stands in the way of a pizzeria's front */ cut: Record<string, THREE.Group>; traffic: Traffic[]; movers: { o: THREE.Object3D; a: XY; b: XY; t: number; v: number }[]; trees: THREE.Material | null }
 
 export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k: number) => Promise<void>): Promise<City> {
   const root = new THREE.Group(), { blocks, streets } = plan(), area4 = Object.fromEntries(['ground', 'north', 'uptown', 'west', 'east', 'south', ...Object.keys(TOWNS), ...PLACES.map(p => 'pins-' + p.hood)].map(k => [k, new Batch(TILE)])); // one mesh a material in each, so what is off screen is not drawn
   const G = area4.ground, spots: Record<string, Spot> = {}, cutB: Record<string, Batch> = {}, leafy: { x: number; z: number; c: Col; s: number }[] = [], fine: TreeAt[] = [];
-  const greens = ['#4d6334', '#586f3a', '#445a30', '#64793f', '#5c6b38', '#6f7f45'].map(hex), PAVE = hex('#b4b0a7'), LAWN = hex('#5d7440'), LINE = hex('#d9d6cc'), YELLOW = hex('#c9a043');
+  const greens = ['#4d6334', '#586f3a', '#445a30', '#64793f', '#5c6b38', '#6f7f45'].map(hex), PAVE = hex('#b4b0a7'), LAWN = hex('#5d7440'), FLAG = hex('#a8a49b'), PIT = hex('#3a2e22'), PAD = hex('#8a4636'), LINE = hex('#d9d6cc'), YELLOW = hex('#c9a043');
   const zoneBatch = (t: Town, c: { x: number; z: number }) => (t !== 'manhattan' ? area4[t] : c.z < -1040 ? area4.uptown : c.z < -560 ? area4.north : c.z > 300 ? area4.south : c.x < 17 ? area4.west : area4.east);
   // hand-placed buildings that reach a planted kerb or lawn: no tree may stand in them
   const built = ([[HOB, -164, -78, 113, 118], [HOB, -562, -419, 113, 118], [NEW, 12, 29, -76, -54], [NEW, 22, 30, -110, -92], [NEW, 180, 201, -263, -257], [NEW, 205, 319, -263, -221], [NEW, 273, 281, -216, -210], [NEW, 210, 225, -56, -33], [NEW, 222, 239, -76, -56],
@@ -284,10 +292,11 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
   const taken = [...SITES(), ...Object.values(row0).map(q => poly([at(q.f, q.w, 0, 0.5), at(q.f, 0, 0, 0.5), at(q.f, 0, 0, -q.d), at(q.f, q.w, 0, -q.d)].map(v => [v[0], v[2]] as const)))];
   const rest: { p: Poly; b: Block }[] = [];
   for (const b of blocks) {
-    const R = randomFor(b.p), c = mid(b.p), isPark = b.zone === 'park'; roof(G, b.p, 0.15, isPark ? LAWN : PAVE, isPark ? 'lawn' : 'pave');
-    if (isPark) { b.p.forEach((_, i) => { const [f, L] = wallOf(b.p, i); G.quad('pave', at(f, 0, 0.2, 0), at(f, L, 0.2, 0), at(f, L, 0.2, -4), at(f, 0, 0.2, -4), PAVE); }); }
-    if (detail(b.town, c.x, c.z)) b.p.forEach((v, i) => { if (v.s === 2) return; const [f, L] = wallOf(b.p, i); G.face('concrete', f, 0, 0, L, 0.15, 0, hex('#9a958b')); // kerb, street trees
-      for (let t = 4 + R() * 5; t < L - 4; t += 8 + R() * 7) if (R() < (b.zone === 'fidi' ? 0.16 : b.zone === 'soho' || b.zone === 'tribeca' ? 0.2 : b.zone === 'midtown' || b.zone === 'dumbo' ? 0.25 : b.zone === 'village' || b.zone === 'hoboken' ? 0.78 : 0.45)) { const q = at(f, t, 0, -1.1); if (!Object.values(spots).some(s => Math.hypot(s.pos.x - q[0], s.pos.z - q[2]) < 17)) tree(q[0], q[2], 0.5 + R() * 0.4, R); } });
+    const R = randomFor(b.p), c = mid(b.p), isPark = b.zone === 'park', q = inset(b.p, 3), flags = q.length === b.p.length, [col, m] = isPark ? [LAWN, 'lawn'] : [PAVE, 'pave']; roof(G, flags ? q : b.p, 0.15, col, m);
+    if (flags) b.p.forEach((v, i) => { const [f, L] = wallOf(b.p, i), j = (i + 1) % q.length, u = 1.5 * Math.round(Math.abs(v.x + v.z)), along = (p: { x: number; z: number }) => u + (p.x - f.x) * f.rx + (p.z - f.z) * f.rz; G.quad(v.s === 2 ? m : 'flag', at(f, 0, 0.15, 0), at(f, L, 0.15, 0), [q[i].x, 0.15, q[i].z], [q[j].x, 0.15, q[j].z], v.s === 2 ? col : FLAG, [u, 0, u + L, 0, along(q[i]), 3, along(q[j]), 3]); }); // the pavement along each street front, mitred at the corners
+    else if (isPark) { b.p.forEach((_, i) => { const [f, L] = wallOf(b.p, i); G.quad('pave', at(f, 0, 0.2, 0), at(f, L, 0.2, 0), at(f, L, 0.2, -4), at(f, 0, 0.2, -4), PAVE); }); }
+    if (detail(b.town, c.x, c.z)) b.p.forEach((v, i) => { if (v.s === 2) return; const [f, L] = wallOf(b.p, i); G.face('pave', f, 0, 0, L, 0.15, 0, hex('#9a958b')); // kerb (casts no shadow: on something this low it only shows as a ragged edge), street trees
+      for (let t = 4 + R() * 5; t < L - 4; t += 8 + R() * 7) if (R() < (b.zone === 'fidi' ? 0.16 : b.zone === 'soho' || b.zone === 'tribeca' ? 0.2 : b.zone === 'midtown' || b.zone === 'dumbo' ? 0.25 : b.zone === 'village' || b.zone === 'hoboken' ? 0.78 : 0.45)) { const q = at(f, t, 0, -0.9); if (!Object.values(spots).some(s => Math.hypot(s.pos.x - q[0], s.pos.z - q[2]) < 17)) { tree(q[0], q[2], 0.5 + R() * 0.4, R); if (!inside(q[0], q[2])) { const a = at(f, t - 0.8, 0, -0.9), e = at(f, t + 0.8, 0, -0.9); strip(G, 'paint2', [a[0], a[2]], [e[0], e[2]], 1.2, 0.17, PIT); } } } });
     if (isPark || b.zone === 'site') continue;
     let left = [inset(b.p, 3)]; for (const q of taken) left = left.flatMap(p => (p.length ? subtract(p, q) : []));
     for (const p of left) if (p.length > 2) rest.push({ p, b });
@@ -320,16 +329,22 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
   for (const s of lanes(streets)) {
     const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; const mx = (s.a[0] + s.b[0]) / 2, mz = (s.a[1] + s.b[1]) / 2, fineS = mz > -800 || detail('manhattan', mx, mz); if (mz < -1700 || (!fineS && L < 20)) continue;
     const P = (t: number, o: number): [number, number] => [s.a[0] + dx * t - dz * o, s.a[1] + dz * t + dx * o], r = Math.atan2(-dz, dx), wide = s.w > 15, z0 = s.x0 ? 5 : 0, z1 = L - (s.x1 ? 5 : 0);
-    for (const [on, t] of [[s.x0, 2.6], [s.x1, L - 2.6]] as const) if (on && L > 12 && fineS) for (let o = -s.w / 2 + 0.8; o < s.w / 2 - 0.5; o += 1.1) strip(G, 'paint2', P(t - 1.5, o), P(t + 1.5, o), 0.5, 0.03, LINE);
+    for (const [on, t] of [[s.x0, 2.6], [s.x1, L - 2.6]] as const) if (on && L > 12 && fineS) { for (let o = -s.w / 2 + 0.8; o < s.w / 2 - 0.5; o += 1.1) strip(G, 'paint2', P(t - 1.5, o), P(t + 1.5, o), 0.5, 0.03, LINE); for (const o of [-1, 1]) { const y = o * (s.w / 2 + 0.55), a = P(t - 0.75, y), b = P(t + 0.75, y); if (blocks.some(q => contains(q.p, ...a) && contains(q.p, ...b))) strip(G, 'paint2', a, b, 0.7, 0.17, PAD); } } // the red studded pads where it meets the pavement
     if (wide) { for (const o of s.w > 23 ? [-3.6, 0, 3.6] : [-1.9, 1.9]) for (let t = z0 + 2; t < z1 - 4; t += 9) strip(G, 'paint2', P(t, o), P(t + 3, o), 0.2, 0.03, LINE); } else if (L > 20) for (const o of [-(s.w / 2 - 2.25), s.w / 2 - 2.25]) strip(G, 'paint2', P(z0, o), P(z1, o), 0.12, 0.03, R() < 0.5 ? LINE : YELLOW);
     for (const o of [-(s.w / 2 - 1.15), s.w / 2 - 1.15]) for (let t = z0 + 4; t < z1 - 3; t += 5.6 + R() * 0.7) { const [x, z] = P(t, o); if (R() < (phone ? 0.4 : 0.66) * (fineS ? 1 : 0.6) && !Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 6)) parked.push({ x, z, r: r + (R() < 0.5 ? Math.PI : 0) + (R() - 0.5) * 0.04, c: R() < 0.05 ? TAXI : pick(PAINTS, R) }); }
   }
   const traffic: Traffic[] = [], cars: Traffic['cars'] = [], buses: Traffic['cars'] = [], people: Traffic['cars'] = [], drive = (a: XY, b: XY, os: number[], gap: number) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), l = { x: a[0], z: a[1], dx: (b[0] - a[0]) / L, dz: (b[1] - a[1]) / L, L }; for (const o of os) for (let t = R() * gap; t < L; t += gap * (0.6 + R() * 0.9)) (R() < 0.05 ? buses : cars).push({ l, t, v: 6 + R() * 5, o }); };
   for (const s of streets) { const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]); if (L < 150 || Math.max(s.a[1], s.b[1]) < -1700) continue; const up = R() < 0.5, [a, b] = up ? [s.a, s.b] : [s.b, s.a]; drive(a, b, s.w > 23 ? [-5.4, -1.8, 1.8, 5.4] : s.w > 14 ? [-1.7, 1.7] : [0], s.w > 14 ? 42 : 90); }
   for (const [d, back] of [[4, 0], [11, 0], [18, 1], [25, 1]] as const) { const e = grow(ISLAND, d); e.forEach((p, i) => { const q = e[(i + 1) % e.length]; if (Math.max(p.z, q.z) < -1750 || Math.hypot(p.x - q.x, p.z - q.z) < 60) return; const a: XY = [p.x, Math.max(p.z, -1750)], b: XY = [q.x, Math.max(q.z, -1750)]; if (back) drive(b, a, [0], 34); else drive(a, b, [0], 34); }); }
-  for (const s of streets) { const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]); const M2 = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]; if (L < 25 || (M2[1] < -480 && M2[0] > -500 && !Object.values(spots).some(q => Math.hypot(q.pos.x - M2[0], q.pos.z - M2[1]) < 190))) continue; const l = { x: s.a[0], z: s.a[1], dx: (s.b[0] - s.a[0]) / L, dz: (s.b[1] - s.a[1]) / L, L }, m = { x: s.b[0], z: s.b[1], dx: -l.dx, dz: -l.dz, L }; for (const side of [-1, 1]) for (let t = R() * 9; t < L; t += (phone ? 26 : 13) * (0.3 + R() * 1.4)) people.push({ l: R() < 0.5 ? l : m, t, v: 0.9 + R() * 0.7, o: side * (s.w / 2 + 0.9 + R() * 1.6) }); }
+  for (const s of streets) { // walkers keep to the pavement: along each side of a street, from where a block starts to where the last one ends, over the crossings between
+    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), mx = (s.a[0] + s.b[0]) / 2, mz = (s.a[1] + s.b[1]) / 2, dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; if (L < 25 || (mz < -480 && mx > -500 && !Object.values(spots).some(q => Math.hypot(q.pos.x - mx, q.pos.z - mz) < 190))) continue;
+    for (const side of [-1, 1]) {
+      const o = side * (s.w / 2 + 1.45), P = (t: number): XY => [s.a[0] + dx * t - dz * o, s.a[1] + dz * t + dx * o], beside = blocks.filter(b => b.p.some((p, i) => { const q = b.p[(i + 1) % b.p.length], u = (p.x - s.a[0]) * dz - (p.z - s.a[1]) * dx, v = (q.x - s.a[0]) * dz - (q.z - s.a[1]) * dx; return Math.min(u, v) < 40 && Math.max(u, v) > -40; })), runs: [number, number][] = [];
+      for (let t = 0; t <= L; t += 3) { const [x, z] = P(t); if (!beside.some(b => contains(b.p, x, z))) continue; const r = runs.at(-1); if (r && t - r[1] < 30) r[1] = t; else runs.push([t, t]); }
+      for (const [t0, t1] of runs) { if (t1 - t0 < 12) continue; const [ax, az] = P(t0), [bx, bz] = P(t1), l = { x: ax, z: az, dx, dz, L: t1 - t0 }, back = { x: bx, z: bz, dx: -dx, dz: -dz, L: t1 - t0 }; for (let t = R() * 9; t < l.L; t += (phone ? 26 : 13) * (0.3 + R() * 1.4)) people.push({ l: R() < 0.5 ? l : back, t, v: 0.9 + R() * 0.7, o: (R() - 0.5) * 0.3 }); } // between the trees and what the shops put out
+    } }
   M.car = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15 }); patch(M.car, '', 'if(vW.y<.08)roughnessFactor=1.;'); haze(M.car); const cg = carShape('car'); cells(root, cg, M.car, parked);
-  for (const [list, geo, bus] of [[cars, cg, 0], [buses, carShape('bus'), 1], [people, person(), 2]] as const) { const m = scatter(geo, M.car, list.map(() => ({ x: 0, z: 0, c: bus === 2 ? hex(pick(['#4a505e', '#5b6b85', '#a8433c', '#d9d4c8', '#6d7f62', '#a98660', '#3a3c42', '#c7c9cd', '#c0573a', '#d8b04a'], R)) : bus ? hex('#e6e9ec') : R() < 0.3 ? TAXI : pick(PAINTS, R) })), false); m.frustumCulled = false; root.add(m); traffic.push({ mesh: m, cars: list }); }
+  for (const [list, geo, bus] of [[cars, cg, 0], [buses, carShape('bus'), 1], [people, person(), 2]] as const) { const m = scatter(geo, bus === 2 ? M.folk : M.car, list.map(() => ({ x: 0, z: 0, c: bus === 2 ? hex(pick(['#4a505e', '#5b6b85', '#a8433c', '#d9d4c8', '#6d7f62', '#a98660', '#3a3c42', '#c7c9cd', '#c0573a', '#d8b04a'], R)) : bus ? hex('#e6e9ec') : R() < 0.3 ? TAXI : pick(PAINTS, R) })), false); m.frustumCulled = false; root.add(m); traffic.push({ mesh: m, y: bus === 2 ? 0.16 : 0.03, ramp: bus === 2 ? 0.5 : 4, cars: list }); } // shortcut: walkers cross side streets at pavement height, 13 cm up; matters only if the camera gets closer than 34 m
   await tick(0.74);
 
   /* landmarks, bridges, the shores beyond */
@@ -341,7 +356,7 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
   clouds(M, root, phone); await tick(0.8);
 
   /* plants; `lowOnly` is what only shows from low down, `highOnly` what stands in for it from far up */
-  const lowOnly = new THREE.Group(), highOnly = new THREE.Group();
+  const lowOnly = new THREE.Group(), highOnly = new THREE.Group(); lowOnly.add(traffic[2].mesh); // walkers are specks from far up
   leafy.forEach((t, i) => Object.assign(t, { r: i * 1.7, sy: 0.9 + ((i * 37) % 10) / 40 })); const some = phone ? leafy.filter((_, i) => i % 5 < 3) : leafy, close = (t: Item) => Object.values(spots).some(q => Math.hypot(q.pos.x - t.x, q.pos.z - t.z) < 230);
   for (const [n, seed] of [[0, 3], [1, 8]]) { const mine = some.filter((_, i) => i % 2 === n); cells(lowOnly, crown(1, 5, seed), M.crown, mine.filter(close)); cells(root, crown(0, 5, seed), M.crown, mine.filter(t => !close(t))); }
   cells(highOnly, crown(0, 1, 5), M.crown, [...some.filter(close), ...fine.map((t, i) => ({ x: t.x, z: t.z, s: t.dbh / 11, r: i, c: greens[i % 6] }))]);
