@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { PLACES, HOOD_IDS } from './data/places';
 import {
-  useStore, getState, routeHash, onHashChange, back, stepPlace,
+  useStore, getState, onHashChange, back, stepPlace,
   showOverview, toggleList, rotate, panMap,
 } from './store';
 import { MapView } from './components/MapView';
@@ -16,9 +16,8 @@ import { FrameIcon, ListIcon } from './components/icons';
 export default function App() {
   const s = useStore();
 
-  // hash routing + keyboard
+  // address changes + keyboard
   useEffect(() => {
-    if (location.hash.length > 1) routeHash(); // the map is already attached: child effects run before this one
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') back();
       if (getState().street) return; // the street scene has its own keys

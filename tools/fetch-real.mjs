@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Real buildings around each pizzeria (after Pocket City's field notes): true footprints and roof heights, roof colours
-// and faint surface markings sampled from an aerial photograph, and each building's address and storeys from the tax
+// Real buildings around each pizzeria: true footprints and roof heights, roof colours from an aerial photograph, and each building's address and storeys from the tax
 // records, so the pizzeria and the buildings either side of it can be built as they stand (src/data/rows.ts).
 //
 //   node tools/fetch-real.mjs            all places      node tools/fetch-real.mjs joes basiles      only these
@@ -9,9 +8,9 @@
 //
 // Sources (credited in the app): NYC Building Footprints and PLUTO (NYC Open Data); OpenStreetMap contributors (ODbL)
 // for New Jersey footprints and NJ MOD-IV tax parcels (NJGIN) for their addresses and storeys; NYS ITS 2022 and NJOGIS
-// 2020 orthoimagery; geocoding by Nominatim (OpenStreetMap). Writes src/data/real.json and public/real/<id>.png (the
-// roof texture). Run once, commit.
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+// 2020 orthoimagery; geocoding by Nominatim (OpenStreetMap). Writes src/data/real.json. Run once,
+// commit.
+import { readFile, writeFile } from 'node:fs/promises';
 import { inflateSync, deflateSync, crc32 } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -184,22 +183,19 @@ for (const pl of places) {
     if (n) n.b.side = side;
   }
 
-  // aerial photo: roof colours and the roof texture
+  // aerial photo: roof colours
   const dLon = R / kx, dLat = R / ky, bbox = [lon0 - dLon, lat0 - dLat, lon0 + dLon, lat0 + dLat].join(',');
   const svc = nj ? 'https://maps.nj.gov/arcgis/rest/services/Basemap/Orthos_Natural_2020_NJ_WM/MapServer' : 'https://orthos.its.ny.gov/arcgis/rest/services/wms/2022/MapServer';
   const png = Buffer.from(await (await get(`${svc}/export?bbox=${bbox}&bboxSR=4326&imageSR=4326&size=${IMG},${IMG}&format=png24&transparent=false&f=image`)).arrayBuffer());
   const { w, h, rgb } = decodePNG(png);
   const toPx = ([e, n]) => [((e + R) / (2 * R)) * w, ((R - n) / (2 * R)) * h];
-  const tex = Buffer.from(rgb);
   for (const b of bl) {
-    const ring = b.p.map(toPx), xs = ring.map(q => q[0]), ys = ring.map(q => q[1]), samples = [[], [], []], cover = [];
+    const ring = b.p.map(toPx), xs = ring.map(q => q[0]), ys = ring.map(q => q[1]), samples = [[], [], []];
     for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(h, Math.ceil(Math.max(...ys))); y++)
       for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(w, Math.ceil(Math.max(...xs))); x++)
-        if (inside([x + 0.5, y + 0.5], ring)) { cover.push(y * w + x); for (let c = 0; c < 3; c++) samples[c].push(rgb[(y * w + x) * 3 + c]); }
+        if (inside([x + 0.5, y + 0.5], ring)) for (let c = 0; c < 3; c++) samples[c].push(rgb[(y * w + x) * 3 + c]);
     const med = samples.map(s => (s.sort((a, b) => a - b), s[s.length >> 1] ?? 150));
     b.roof = '#' + med.map(v => v.toString(16).padStart(2, '0')).join('');
-    // the texture keeps faint markings: 65 % the roof's own colour, 35 % the photograph
-    for (const i of cover) for (let c = 0; c < 3; c++) tex[i * 3 + c] = Math.round(med[c] * 0.65 + rgb[i * 3 + c] * 0.35);
   }
   if (process.env.DEBUG) { // three times the size: footprints in white, the pizzeria red, left neighbour green, right blue; the street side yellow
     const K = 3, W3 = w * K, dbg = Buffer.alloc(W3 * h * K * 3);
@@ -210,8 +206,6 @@ for (const pl of places) {
     await writeFile(resolve(process.env.DEBUG, `${pl.id}.png`), encodePNG(W3, h * K, dbg));
     console.log(`  geocoded ${lat0.toFixed(5)}, ${lon0.toFixed(5)} (${g[0].display_name.slice(0, 60)})`);
   }
-  await mkdir(resolve(ROOT, 'public/real'), { recursive: true });
-  await writeFile(resolve(ROOT, `public/real/${pl.id}.png`), encodePNG(w, h, tex));
 
   const r1 = v => Math.round(v * 10) / 10;
   out[pl.id] = {

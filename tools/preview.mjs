@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// Screenshot + smoke test for Slice by Slice.
+// Screenshots + checks for Slice by Slice.
 //
-//   pnpm build && pnpm shots              overview + every neighborhood (1440x900)
+//   pnpm build && pnpm shots              overview + every neighborhood (1440x900), then the checks
 //   pnpm shots --mobile                   same at 390x844
 //   pnpm shots --place joes               also open a review card
 //   pnpm shots --hood village             only this neighborhood
-//   pnpm shots --url http://localhost:5173   shoot a running dev server instead of dist/
+//   pnpm shots --url https://localhost:5173   shoot a running dev server instead of dist/
 //   pnpm shots --hood dumbo --zoom 6      zoom in N wheel steps (at --at x,y, default centre) at 2x, to judge detail
+//   pnpm shots --gpu                      draw on this computer's GPU (needs Google Chrome): the full picture, quicker
 //
-// Writes PNGs to ./shots and prints console/page errors and an approximate fps.
+// Writes PNGs to ./shots, prints console/page errors, exits 1 when a check fails. Without --gpu Chrome draws in
+// software and the map leaves out shadows and smoothing (`soft` in src/air/air.ts). For stills from any angle see
+// tools/air-shots.mjs.
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -19,10 +22,10 @@ import { parseArgs } from 'node:util';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HOODS = ['hoboken', 'midtown', 'village', 'fidi', 'dumbo', 'midwood'];
 const { values: a } = parseArgs({
-  options: { mobile: { type: 'boolean' }, place: { type: 'string' }, hood: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, zoom: { type: 'string' }, at: { type: 'string' } },
+  options: { mobile: { type: 'boolean' }, gpu: { type: 'boolean' }, place: { type: 'string' }, hood: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, zoom: { type: 'string' }, at: { type: 'string' } },
 });
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.hdr': 'application/octet-stream' };
 let server;
 let url = a.url;
 if (!url) {
@@ -39,50 +42,64 @@ if (!url) {
 
 const out = resolve(ROOT, a.out || 'shots');
 await mkdir(out, { recursive: true });
-const b = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch(a.gpu ? { channel: 'chrome', args: ['--use-angle=metal'] } : { args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// reduced motion: the camera jumps and nothing is drawn until something changes, so a shot is one frame
+const common = { ignoreHTTPSErrors: true, reducedMotion: 'reduce' };
 const pg = await b.newPage(a.mobile
-  ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-  : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: a.zoom ? 2 : 1 });
+  ? { ...common, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+  : { ...common, viewport: { width: 1440, height: 900 }, deviceScaleFactor: a.zoom ? 2 : 1 });
 const errs = [];
 pg.on('pageerror', e => errs.push('PAGEERROR ' + e));
-pg.on('console', m => { if (['error', 'warning'].includes(m.type())) errs.push(`${m.type()}: ${m.text()}`); });
+pg.on('console', m => { if (!m.location().url.endsWith('/favicon.ico') && ['error', 'warning'].includes(m.type())) errs.push(`${m.type()}: ${m.text()}${m.text().startsWith('Failed to load') ? ' ' + m.location().url : ''}`); });
 const tag = a.mobile ? 'm_' : '';
+/** Two frames on: what was asked for is on screen. */
+const drawn = () => pg.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
 const go = async (h, name) => {
   await pg.evaluate(h => { location.hash = h; }, h);
-  await pg.waitForTimeout(1800);
+  await drawn();
   if (a.zoom) {
     const [x, y] = (a.at || '620,450').split(',').map(Number);
     await pg.mouse.move(x, y);
-    for (let i = 0; i < +a.zoom; i++) { await pg.mouse.wheel(0, -200); await pg.waitForTimeout(60); }
-    await pg.waitForTimeout(300); name += '_z';
+    for (let i = 0; i < +a.zoom; i++) { await pg.mouse.wheel(0, -200); await drawn(); }
+    name += '_z';
   }
+  await pg.waitForTimeout(500); // panels slide in
   await pg.screenshot({ path: join(out, `${tag}${name}.png`) });
 };
 
-await pg.goto(url);
-await pg.waitForTimeout(2800);
+await pg.goto(url + '?debug');
+await pg.waitForSelector('#map.ready, .nomap', { timeout: 180000 });
+if (await pg.$('.nomap')) { console.log('FAIL: ' + await pg.textContent('.nomap')); await b.close(); process.exit(1); }
+await drawn();
+await pg.waitForTimeout(600); // the canvas fades in
 await pg.screenshot({ path: join(out, `${tag}overview.png`) });
+// every pizzeria has its pin on screen in the opening view
+const off = await pg.evaluate(() => [...document.querySelectorAll('.pin3')].filter(e => { const r = e.querySelector('svg').getBoundingClientRect(); return !(r.width && r.left >= -8 && r.right <= innerWidth + 8 && r.top >= 0 && r.bottom <= innerHeight); }).map(e => e.dataset.id));
+const pins = await pg.$$eval('.pin3', e => e.map(x => x.dataset.id));
+if (pins.length !== 13) errs.push(`FAIL: ${pins.length} pins, expected 13`);
+if (off.length) errs.push(`FAIL: pins off screen in the opening view: ${off}`);
 for (const h of a.hood ? [a.hood] : HOODS) await go(h, h);
 if (a.place) await go(a.place, `card_${a.place}`);
 if (a.place && !(await pg.$('#card.open'))) errs.push(`FAIL: #${a.place} did not open the review card`);
 
-// regression check: after a small drag, the compass must straighten the view again
-if (!a.mobile) {
-  await pg.evaluate(() => { location.hash = ''; }); await pg.click('.compass .dial'); await pg.waitForTimeout(1500);
-  const north = () => pg.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--north'));
-  const n0 = await north();
-  await pg.mouse.move(700, 500); await pg.mouse.down(); for (let i = 1; i <= 10; i++) await pg.mouse.move(700 + i * 6, 500); await pg.mouse.up();
-  await pg.click('.compass .dial'); await pg.waitForTimeout(1500);
-  if ((await north()) !== n0) await pg.waitForTimeout(5000); // a slow machine may still be turning
-  if ((await north()) !== n0) errs.push(`FAIL: compass reset left the view at ${await north()}, expected ${n0}`);
-}
-const fps = await pg.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now();
-  (function f() { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); })(); }));
 // regression checks, desktop only
 if (!a.mobile) {
-  await pg.setViewportSize({ width: 900, height: 600 }); // software WebGL: fewer pixels, quicker checks
+  await pg.setViewportSize({ width: 900, height: 600 }); // fewer pixels, quicker checks
+  // opening a pizzeria shows its sign: nothing stands between it and the camera
+  for (const id of pins) { await pg.evaluate(h => { location.hash = h; }, id); await drawn(); await pg.waitForFunction(() => window.__air.idle()); const by = await pg.evaluate(id => window.__air.hidden(id), id); if (by) errs.push(`FAIL: ${id}'s sign is behind ${by}`); }
+
+  // after a small drag, the compass must straighten the view again
+  await pg.evaluate(() => { location.hash = ''; }); await drawn(); await pg.click('.compass .dial'); await drawn();
+  const north = () => pg.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--north'));
+  const n0 = await north();
+  const [x, y] = await pg.evaluate(() => { for (let y = 200; y < innerHeight; y += 20) for (let x = 100; x < innerWidth; x += 20) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; }); // clear of pins and labels
+  await pg.mouse.move(x, y); await pg.mouse.down(); for (let i = 1; i <= 10; i++) await pg.mouse.move(x + i * 6, y); await pg.mouse.up(); await drawn();
+  if ((await north()) === n0) errs.push('FAIL: dragging did not turn the map');
+  await pg.click('.compass .dial'); await drawn();
+  if ((await north()) !== n0) errs.push(`FAIL: compass reset left the view at ${await north()}, expected ${n0}`);
+
   // a press beside a pin, released over it: moving on with no button held must not turn the map
-  await pg.evaluate(() => { location.hash = 'village'; }); await pg.waitForTimeout(1800);
+  await pg.evaluate(() => { location.hash = 'village'; }); await drawn();
   const at = await pg.waitForFunction(() => {
     for (const s of document.querySelectorAll('.pin3 svg')) {
       const q = s.getBoundingClientRect(), y = q.top + 18;
@@ -95,7 +112,7 @@ if (!a.mobile) {
   if (await pg.$('#map.dragging')) errs.push('FAIL: the map still turns after a press released over a pin');
 
   // Back from a review to its neighbourhood closes the card
-  await pg.evaluate(() => { location.hash = 'village'; }); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { location.hash = 'village'; }); await drawn();
   await pg.evaluate(() => { location.hash = 'joes'; }); await pg.waitForSelector('#card.open');
   await pg.goBack();
   await pg.waitForSelector('#card.open', { state: 'detached', timeout: 15000 }).catch(() => errs.push('FAIL: Back to #village left the review card open'));
@@ -103,7 +120,7 @@ if (!a.mobile) {
   await pg.close(); // one map drawing at a time
 
   // opening a street link settles (it once rewrote its own address forever); the heavy scene itself is stubbed out
-  const p2 = await b.newPage({ viewport: { width: 900, height: 600 } }); p2.on('pageerror', e => errs.push('PAGEERROR ' + e));
+  const p2 = await b.newPage({ ...common, viewport: { width: 900, height: 600 } }); p2.on('pageerror', e => errs.push('PAGEERROR ' + e));
   await p2.route(/(assets\/street-[^/]*\.js|street\/street\.ts)/, r => r.fulfill({ contentType: 'text/javascript', body: 'export async function createStreet(h,o){o.onReady();return{go(){},destroy(){}}}' }));
   // the page reports for itself, because a looping one answers nothing: 50 address changes, or 2 s open without them
   await p2.addInitScript(() => {
@@ -113,17 +130,20 @@ if (!a.mobile) {
   const said = p2.waitForEvent('console', { predicate: m => m.text().startsWith('street: '), timeout: 60000 }).then(m => m.text(), () => 'street: never opened');
   await p2.goto(url + '#joes/street');
   if ((await said) !== 'street: settled') errs.push(`FAIL: #joes/street, ${await said}`);
-  else await p2.close(); // closing a looping page can hang; b.close() ends it
+  else { // the city waits until you leave the street, then builds
+    if (!(await p2.$('.pin3'))) { await p2.click('.streetback'); await p2.waitForSelector('#map.ready', { timeout: 180000 }).catch(() => errs.push('FAIL: leaving the street did not bring the map')); }
+    else errs.push('FAIL: a street link also built the city');
+    await p2.close(); // closing a looping page can hang; b.close() ends it
+  }
 
   // without WebGL the rest of the page still works
-  const p3 = await b.newPage(); p3.on('pageerror', e => errs.push('PAGEERROR (no WebGL) ' + e));
+  const p3 = await b.newPage(common); p3.on('pageerror', e => errs.push('PAGEERROR (no WebGL) ' + e));
   await p3.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...r) { return /webgl/.test(t) ? null : g.call(this, t, ...r); }; });
   await p3.goto(url + '#joes'); 
   await Promise.all(['.nomap', '#card.open'].map(q => p3.waitForSelector(q, { timeout: 15000 }))).catch(() => errs.push('FAIL: without WebGL the page should show a message and the review card'));
   await p3.close();
 }
 console.log(`screenshots -> ${out}`);
-console.log(`~${fps.toFixed(0)} fps (software WebGL in headless Chrome; a real GPU is much faster)`);
 console.log(errs.length ? 'errors:' : 'no console errors');
 for (const e of errs) console.log('  ' + e);
 await b.close();
