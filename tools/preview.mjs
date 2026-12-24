@@ -25,7 +25,7 @@ const { values: a } = parseArgs({
   options: { mobile: { type: 'boolean' }, gpu: { type: 'boolean' }, place: { type: 'string' }, hood: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, zoom: { type: 'string' }, at: { type: 'string' } },
 });
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.hdr': 'application/octet-stream' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.hdr': 'application/octet-stream' };
 let server;
 let url = a.url;
 if (!url) {
@@ -78,6 +78,23 @@ const off = await pg.evaluate(() => [...document.querySelectorAll('.pin3')].filt
 const pins = await pg.$$eval('.pin3', e => e.map(x => x.dataset.id));
 if (pins.length !== 13) errs.push(`FAIL: ${pins.length} pins, expected 13`);
 if (off.length) errs.push(`FAIL: pins off screen in the opening view: ${off}`);
+
+// dragging turns the map; Q then E, or "Whole map" (there only while the view is away from the opening one), brings back the view the page opened with
+const settled = async () => { await drawn(); await pg.waitForFunction(() => window.__air.idle()); await drawn(); }; // the last change is on screen, also on a slow renderer
+const where = () => pg.$$eval('.pin3', e => e.map(p => { const r = p.getBoundingClientRect(); return [r.left, r.top]; })), first = await where(), whole = pg.locator('.controls button').first();
+const back = async how => { const far = Math.max(...(await where()).map(([x, y], i) => Math.hypot(x - first[i][0], y - first[i][1]))); if (far > 1) errs.push(`FAIL: ${how} left a pin ${far.toFixed(0)} px from where it opened`); if (await whole.isVisible()) errs.push(`FAIL: "Whole map" still shows after ${how}`); };
+/** the direction from one pin to another: moving the map hardly changes it (0.3° against 12° or more) */
+const angle = () => pg.evaluate(() => { const [a, b] = ['panello', 'upside'].map(id => document.querySelector(`.pin3[data-id=${id}]`).getBoundingClientRect()); return (Math.atan2(b.top - a.top, b.left - a.left) * 180) / Math.PI; });
+const turn = async () => {
+  const [x, y] = await pg.evaluate(() => { for (let y = 200; y < innerHeight; y += 20) for (let x = 100; x < innerWidth - 60; x += 20) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; }), was = await angle(); // clear of pins and labels
+  await pg.mouse.move(x, y); await pg.mouse.down(); for (let i = 1; i <= 10; i++) await pg.mouse.move(x + i * 6, y); await pg.mouse.up(); await settled();
+  const by = Math.abs((((await angle()) - was + 540) % 360) - 180); if (by < 5) errs.push(`FAIL: dragging did not turn the map (${by.toFixed(1)}°)`);
+  if (!(await whole.isVisible())) errs.push('FAIL: "Whole map" does not show on a turned map');
+};
+await settled(); await back('opening the page');
+await turn(); await pg.keyboard.press('q'); await settled(); await pg.keyboard.press('e'); await settled(); await back('Q then E');
+await turn(); await pg.mouse.wheel(0, -240); await settled(); if (await whole.isVisible()) { await whole.click(); await settled(); } await back('"Whole map"');
+
 for (const h of a.hood ? [a.hood] : HOODS) await go(h, h);
 if (a.place) await go(a.place, `card_${a.place}`);
 if (a.place && !(await pg.$('#card.open'))) errs.push(`FAIL: #${a.place} did not open the review card`);
@@ -86,17 +103,7 @@ if (a.place && !(await pg.$('#card.open'))) errs.push(`FAIL: #${a.place} did not
 if (!a.mobile) {
   await pg.setViewportSize({ width: 900, height: 600 }); // fewer pixels, quicker checks
   // opening a pizzeria shows its sign: nothing stands between it and the camera
-  for (const id of pins) { await pg.evaluate(h => { location.hash = h; }, id); await drawn(); await pg.waitForFunction(() => window.__air.idle()); const by = await pg.evaluate(id => window.__air.hidden(id), id); if (by) errs.push(`FAIL: ${id}'s sign is behind ${by}`); }
-
-  // after a small drag, the compass must straighten the view again
-  await pg.evaluate(() => { location.hash = ''; }); await drawn(); await pg.click('.compass .dial'); await drawn();
-  const north = () => pg.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--north'));
-  const n0 = await north();
-  const [x, y] = await pg.evaluate(() => { for (let y = 200; y < innerHeight; y += 20) for (let x = 100; x < innerWidth; x += 20) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; }); // clear of pins and labels
-  await pg.mouse.move(x, y); await pg.mouse.down(); for (let i = 1; i <= 10; i++) await pg.mouse.move(x + i * 6, y); await pg.mouse.up(); await drawn();
-  if ((await north()) === n0) errs.push('FAIL: dragging did not turn the map');
-  await pg.click('.compass .dial'); await drawn();
-  if ((await north()) !== n0) errs.push(`FAIL: compass reset left the view at ${await north()}, expected ${n0}`);
+  for (const id of pins) { await pg.evaluate(h => { location.hash = h; }, id); await settled(); const by = await pg.evaluate(id => window.__air.hidden(id), id); if (by) errs.push(`FAIL: ${id}'s sign is behind ${by}`); }
 
   // a full turn, zoomed in a little: neighbourhood labels stay where they are beside their pins, not leaping from side to side (12 leaps before they kept their spot, 4 since)
   await pg.mouse.move(450, 300); await pg.mouse.wheel(0, -240); await drawn();

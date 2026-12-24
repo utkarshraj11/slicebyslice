@@ -15,10 +15,12 @@ export interface State {
   rot: number;
   /** the open place is seen from its street */
   street: boolean;
+  /** the user has turned, moved or zoomed the map away from its opening view */
+  away: boolean;
 }
 /** Places with a street scene (src/street). */
 export const STREETS = ['joes'];
-let state: State = { mode: 'overview', curHood: null, curPlace: null, listOpen: false, listBy: 'hood', rot: 0, street: false };
+let state: State = { mode: 'overview', curHood: null, curPlace: null, listOpen: false, listBy: 'hood', rot: 0, street: false, away: false };
 const subs = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; subs.forEach(f => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
@@ -61,7 +63,7 @@ function setMode(mode: State['mode'], hood?: HoodId | null) {
   set({ mode, curHood: hood || null });
   map?.setOverview(mode === 'overview');
 }
-export function showOverview() { closeCard(true); closeList(true); setMode('overview'); refit(1300); setHash(''); }
+export function showOverview() { closeCard(true); closeList(true); setMode('overview'); map?.home(); setHash(''); }
 export function focusHood(id: HoodId, o: { keepCard?: boolean; keepList?: boolean; noHash?: boolean; dur?: number } = {}) {
   if (!HOODS[id]) return;
   if (!o.keepCard && state.curPlace && PLACES.find(p => p.id === state.curPlace)!.hood !== id) closeCard(true);
@@ -86,17 +88,16 @@ export function openStreet() { if (state.curPlace && STREETS.includes(state.curP
 export function closeStreet() { if (state.street) { set({ street: false }); setHash(state.curPlace || ''); } }
 
 /* ---------- view rotation ---------- */
-export function setRotation(k: number) {
-  k = ((k % 4) + 4) % 4;
-  set({ rot: k }); // even when k is the current quarter: after a free drag this straightens the view
-  void map?.setRotation(k);
+/** +1 turns the map a quarter turn counter-clockwise (the camera orbits clockwise). */
+export function rotate(delta: number) {
+  const rot = (state.rot + delta + 4) % 4;
+  set({ rot }); void map?.setRotation(rot);
 }
 /** The user dragged the view round to near view k: record it without moving the camera. */
 export const syncRot = (k: number) => set({ rot: ((k % 4) + 4) % 4 });
+export const setAway = (away: boolean) => set({ away });
 /** Arrow keys: move the view by screen pixels. */
 export const panMap = (dx: number, dy: number) => map?.pan(dx, dy);
-/** +1 turns the map a quarter turn counter-clockwise (the camera orbits clockwise). */
-export const rotate = (delta: number) => setRotation(state.rot + delta);
 export function closeCard(silent?: boolean) {
   if (!state.curPlace) return;
   set({ curPlace: null, street: false });
@@ -120,5 +121,5 @@ export const setListBy = (listBy: State['listBy']) => set({ listBy });
 
 /** Map tapped on empty space: close whatever panel is open. */
 export function tapBackground() { if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); }
-/** Esc: close card, else list, else back out to the overview. */
-export function back() { if (state.street) closeStreet(); else if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); else if (state.mode === 'hood') showOverview(); }
+/** Esc: close card, else list, else back out to the opening view. */
+export function back() { if (state.street) closeStreet(); else if (state.curPlace) closeCard(); else if (state.listOpen) closeList(); else showOverview(); }

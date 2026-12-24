@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { PLACES, HOOD_IDS } from './data/places';
+import { useEffect, useRef } from 'react';
+import { PLACES } from './data/places';
 import {
   useStore, getState, onHashChange, back, stepPlace,
   showOverview, toggleList, rotate, panMap,
@@ -10,8 +10,7 @@ import { ListPanel } from './components/ListPanel';
 import { HoodBar } from './components/HoodBar';
 import { Grain } from './components/Grain';
 import { StreetView } from './components/StreetView';
-import { Compass } from './components/Compass';
-import { FrameIcon, ListIcon } from './components/icons';
+import { ChevronIcon } from './components/icons';
 
 export default function App() {
   const s = useStore();
@@ -36,6 +35,10 @@ export default function App() {
     return () => { window.removeEventListener('hashchange', onHashChange); document.removeEventListener('keydown', onKey); };
   }, []);
 
+  // "Whole map" leads back to the opening view, so it shows only away from it; hiding, it hands the keyboard's focus to its neighbour
+  const held = useRef(false), list = useRef<HTMLButtonElement>(null), home = s.mode === 'overview' && !s.away;
+  useEffect(() => { if (home && held.current) { held.current = false; list.current!.focus(); } }, [home]);
+
   const cls = ['app', s.mode !== 'overview' && 'zoomed', s.curPlace && 'panel-open', s.street && 'in-street'].filter(Boolean).join(' ');
   return (
     <div className={cls}>
@@ -44,18 +47,16 @@ export default function App() {
       <Grain />
 
       <header>
-        <div className="kicker">NYC + Hoboken · summer pizza tour</div>
-        <h1>Slice <span>by</span> Slice</h1>
-        <p>{PLACES.length} pizzerias across {HOOD_IDS.length} neighborhoods. Pick a neighborhood to zoom in, then tap a pin for my rating and review.</p>
+        <h1>Slice by Slice</h1>
+        <p>{PLACES.length} pizzerias in NYC and Hoboken. Pick a pin to read my review.</p>
       </header>
 
       <div className="controls">
-        <button className="btn" hidden={s.mode === 'overview'} onClick={showOverview}><FrameIcon />Whole map</button>
-        <button className="btn primary" onClick={toggleList}><ListIcon />All {PLACES.length} spots</button>
+        <button className="btn" hidden={home} onClick={showOverview} onFocus={() => { held.current = true; }} onBlur={e => { held.current = !!e.currentTarget.hidden; /* browsers drop the focus of a button that hides */ }}>Whole map</button>
+        <button className="btn" ref={list} aria-expanded={s.listOpen} aria-controls="list" onClick={toggleList}>All {PLACES.length} spots<ChevronIcon /></button>
       </div>
 
       <div className="hint">Drag to turn · scroll to zoom · click a place to fly there</div>
-      <Compass />
       <HoodBar hood={s.mode === 'hood' ? s.curHood : null} curPlace={s.curPlace} />
       <ReviewCard placeId={s.curPlace} />
       <ListPanel open={s.listOpen} by={s.listBy} />

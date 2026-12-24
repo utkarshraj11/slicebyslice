@@ -35,9 +35,7 @@ const cut = (L: number[][], a0: number, a1: number) => {
 };
 
 export function riverwalk(k: Ctx) {
-  const { H, G, bush } = k, R = rng(94), { fr, deck } = props(k, R), W: Col = [1, 1, 1];
-  /** Near a pin city.ts draws a tree with 490 triangles, so there the light crown stands in; further off a tree costs 130 and throws a shadow. */
-  const pins = [hob(-405, -15), hob(-26, 15), hob(-483, -289)], tree = (x: number, z: number, s: number) => (pins.some(p => Math.hypot(p[0] - x, p[1] - z) < 240) ? bush : k.tree)(x, z, s);
+  const { H, G, tree, bush } = k, R = rng(94), { fr, deck } = props(k, R), W: Col = [1, 1, 1];
   const LAWN = hex('#5d7440'), PAVE = hex('#b7b1a5'), pale = hex('#cfc9bb'), tan = hex('#c0a78a'), brick = hex('#96705f'), tar = hex('#6f7072'), white = hex('#e9e6dd'), ink = hex('#26282b'), rock = hex('#6b665d'), timber = hex('#6d5847'), patina = hex('#8fb7a3'), PAINT = hex('#d9d6cc'), concrete = hex('#a9a498');
   const shape = (p: XY[]): Poly => { const q = poly(p); return area(q) > 0 ? q : [...q].reverse(); };
   const flat = (m: string, p: XY[], y: number, col: Col) => G.poly(m, p, y, col);

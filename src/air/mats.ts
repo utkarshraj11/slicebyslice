@@ -2,6 +2,7 @@
    ones only seen from the air: ground, water, sky, towers, and the lights at dusk. */
 import * as THREE from 'three';
 import { patch, type Mats } from '../street/kit';
+import { RIDE } from './brooklyn-bridge';
 
 export const uniforms = { night: { value: 0 }, time: { value: 0 }, /** metres of clear air before the haze starts */ clear: { value: 750 } };
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -74,7 +75,22 @@ export function airMaterials(M: Mats['M']) {
 
   /* ---------- trees seen from above: a lumpy crown, dark in its folds ---------- */
   M.crown = std({ roughness: 1, envMapIntensity: 0.8 });
-  patch(M.crown, `float a=vn(vW.xz*1.6+vW.y*1.1),b=vn(vW.xz*4.3+vW.y*3.7+9.);diffuseColor.rgb*=mix(.5,1.35,a*.6+b*.4)*mix(.45,1.12,smoothstep(-.7,.8,vWN.y));`, '', s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(vec3(vn(vW.xy*2.9),vn(vW.yz*2.9+3.),vn(vW.zx*2.9+6.))-.5)*1.5);'); });
+  patch(M.crown, `float rim=abs(dot(normalize(vNormal),normalize(vViewPosition)));if(vW.y>2.8&&rim<.6&&vn(vW.xz*1.9+vW.y*1.5)>rim*1.5+.12)discard;float a=vn(vW.xz*1.6+vW.y*1.1),b=vn(vW.xz*4.3+vW.y*3.7+9.);diffuseColor.rgb*=mix(-.05,1.05,a*.5+b*.5)*mix(.3,1.05,smoothstep(-.6,.8,vWN.y));`, '', s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(vec3(vn(vW.xy*2.9),vn(vW.yz*2.9+3.),vn(vW.zx*2.9+6.))-.5)*1.5);'); });
+
+  /* ---------- cars ----------  see vehicles.ts for `kind`; carLit = the moving ones, their lamps lit at dusk; carDeck = those on the Brooklyn Bridge */
+  for (const k of ['car', 'carLit', 'carDeck']) {
+    M[k] = std({ roughness: 0.3, metalness: 0.15 });
+    patch(M[k], '', 'if(vW.y<.08)roughnessFactor=1.;else if(vKind>4.5)roughnessFactor=.07;', s => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;attribute vec3 alt;attribute vec3 altN;varying float vKind;')
+        .replace('#include <color_vertex>', 'vColor=color*(kind<.5?instanceColor:vec3(1.));vKind=kind;').replace('#include <beginnormal_vertex>', 'float cab=step(.5,instanceColor.r-instanceColor.b),big=kind>1.5&&kind<2.5?cab:max(cab,step(.5,fract(float(gl_InstanceID)*.618034)));vec3 objectNormal=normal+altN*big;')
+        .replace('#include <begin_vertex>', 'vec3 transformed=position+alt*big;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind;');
+    });
+    if (k === 'carDeck') hook(M[k], 'ride', s => { s.vertexShader = s.vertexShader.replace('void main() {', RIDE + 'varying float vLow;void main() {vLow=position.y;').replace('#include <defaultnormal_vertex>', 'float turn=ride(instanceMatrix[3].xz).w;objectNormal.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*objectNormal.xz;\n#include <defaultnormal_vertex>')
+      .replace('#include <project_vertex>', '{vec3 w=(instanceMatrix*vec4(transformed,1.)).xyz;vec4 q=ride(w.xz);if(instanceMatrix[1].y>.01)transformed=(inverse(instanceMatrix)*vec4(q.x,w.y+q.y,q.z,1.)).xyz;}\n#include <project_vertex>');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLow;').replace('if(vW.y<.08)', 'if(vLow<.05)'); }); // the dark patch under a car must not shine up here either
+    if (k !== 'car') glow(M[k], 'if(vKind>1.5&&vKind<4.5)totalEmissiveRadiance+=(vKind<3.5?vec3(1.,.8,.5)*3.5:vec3(1.,.03,.015)*2.)*uNight;');
+  }
 
   /* ---------- walkers ----------  limb = which way a part swings, the height it hangs from, what colours it (0 its own, 1 coat, 2 trousers, 3 skin and hair).
      A step is as long as the way walked, so feet don't slide: the phase is the distance along the street. */
@@ -95,12 +111,24 @@ export function airMaterials(M: Mats['M']) {
       .replace('#include <normal_fragment_maps>', `{float d=length(vViewPosition),e=max(.35,d*.0016);vec2 p=vW.xz;float h=wave(p);vec3 n=normalize(vec3(-(wave(p+vec2(e,0.))-h)/e,3.2+d*.0011,-(wave(p+vec2(0.,e))-h)/e));normal=normalize((viewMatrix*vec4(n,0.)).xyz);}`);
   }); M.river.userData.noCast = true;
   M.foam = std({ transparent: true, depthWrite: false, color: '#ffffff', roughness: 1 });
-  // a wake: churned water straight behind the hull, two arms spreading from the bow (uv: 0 bow..1 end, -1..1 across; red = hull width)
+  // a wake: churned water straight behind the hull, two arms spreading from the bow (uv: 0 bow..1 end, -1..1 across; red = hull width, green = how fast the boat went there)
   patch(M.foam, `float u=vRm.x,v=abs(vRm.y),hw=vColor.r*.5,n=vn(vW.xz*.35)*.55+vn(vW.xz*1.1)*.45;
     float churn=exp(-pow(v/(hw*(1.+u*1.6)),2.)*1.4)*pow(1.-u,1.6)*smoothstep(.05,.2,u);float arm=exp(-pow((v-hw*.8-u*.8)/(.02+u*.06),2.))*pow(1.-u,2.)*.8;
-    diffuseColor.a=max(churn*.75,arm*.6)*smoothstep(.2,.75,n+.12*(1.-u));diffuseColor.rgb=vec3(.78,.85,.88);`, '', s => {
+    diffuseColor.a=max(churn*.75,arm*.6)*smoothstep(.2,.75,n+.12*(1.-u))*vColor.g;diffuseColor.rgb=vec3(.78,.85,.88);`, '', s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;');
   }); M.foam.userData.noCast = true;
+  // the Brooklyn Bridge's stone: big rough blocks in courses, some darker than others, streaked by rain and dark at the waterline
+  M.ashlar = std(); patch(M.ashlar, `float side=abs(vWN.x)>abs(vWN.z)?vW.z:vW.x;vec2 g=abs(vWN.y)>.7?vW.xz/2.:vec2(side/2.1,vW.y/.95),w=max(fwidth(g),vec2(.001));g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g);float far=smoothstep(.3,1.,w.y),h=h21(floor(g));
+    diffuseColor.rgb*=mix(mix(.8,1.14,h),.98,far)*(1.-.38*max(bar(f.x,0.,.05,w.x),bar(f.y,0.,.1,w.y)))*mix(.92,1.06,vn(vec2(side*3.,vW.y*4.)))*mix(.74,1.12,fbm(vec2(side*.4,vW.y*.05)))*mix(.55,1.,smoothstep(-2.4,.6,vW.y));`, '', s => { s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + BAR); });
+  // the Brooklyn Bridge's cables, stays and trusses (`wire` in brooklyn-bridge.ts; normal = along the bar, uv = side, radius): at least a pixel wide, and as faint as they are thinner than that, so they never flicker
+  M.wire = std({ roughness: 0.7, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); M.wire.userData.noCast = true; const px = { value: 0.0004 };
+  (M.wire as unknown as { onBeforeRender(r: THREE.WebGLRenderer, _: THREE.Scene, cam: THREE.Camera): void }).onBeforeRender = (r, _, cam) => { px.value = 2 / (cam.projectionMatrix.elements[5] * (r.getRenderTarget()?.height ?? r.domElement.height)); };
+  patch(M.wire, 'diffuseColor.a=vFine;if(vColor.r>1.5){diffuseColor.rgb=vec3(.5,.48,.44);diffuseColor.a*=1.-vSide*vSide;}', '', s => { s.uniforms.uPx = px;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPx;varying vec3 vAcross,vFront;varying float vSide,vFine;')
+      .replace('#include <project_vertex>', `vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);{vec3 way=normalize((modelViewMatrix*vec4(normal,0.)).xyz);vAcross=normalize(cross(way,normalize(mvPosition.xyz)));vFront=cross(way,vAcross);
+        float wide=max(uv.y,-mvPosition.z*uPx*.6);vSide=uv.x;vFine=uv.y/wide;mvPosition.xyz+=vAcross*uv.x*wide;}gl_Position=projectionMatrix*mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAcross,vFront;varying float vSide,vFine;').replace('#include <normal_fragment_maps>', 'normal=normalize(vAcross*vSide+vFront*sqrt(max(0.,1.-vSide*vSide)));');
+  }); glow(M.wire, 'if(vColor.r>1.5)totalEmissiveRadiance+=vec3(1.,.84,.6)*5.*uNight;'); // lamps are coloured above 1
   M.cable = std({ roughness: 0.6 }); M.cable.userData.noCast = true; M.glassy = std({ roughness: 0.12, metalness: 0.4 });
   // haze only starts some way off, so what is near keeps its colour
   for (const m of Object.values(M)) haze(m);

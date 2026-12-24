@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Batch, TILE, at, hex, rng, shade, sub, type Col, type Frame, type Mats, type V3 } from '../street/kit';
 import type { Signs } from '../street/signs';
-import { BPC, BRIDGE, BWY, ISLAND, SHORE, contains, grow, inset, mid, on, poly, rect, ring, type Block, type Grid, type Poly } from './plan';
+import { BPC, BWY, ISLAND, SHORE, contains, grow, inset, mid, on, poly, rect, ring, type Block, type Grid, type Poly } from './plan';
 import { SITES as TOWN_SITES } from './towns';
 import { SITES as HOBOKEN_SITES } from './hoboken';
 import { SITES as NEWPORT_SITES } from './newport';
@@ -11,6 +11,8 @@ import { SITES as DUMBO_SITES } from './dumbo';
 import { SITES as PROSPECT_SITES } from './prospect';
 import { SITES as MIDWOOD_SITES } from './midwood';
 import { GOV } from './shores';
+import { boat, moor } from './boats';
+import { brooklynBridge } from './brooklyn-bridge';
 import { ellis, liberty } from './liberty';
 import { SITES as HISTORIC_SITES, historic } from './historic';
 import { BRIDGES, type City, roof, solid, strip, tall, taper, tower, wallOf, walls } from './city';
@@ -27,7 +29,7 @@ const P = () => ({
 /** Ground the ordinary buildings leave free. */
 export const SITES = () => [...Object.values(P()), ...HISTORIC_SITES(), ...TOWN_SITES(), ...HOBOKEN_SITES(), ...NEWPORT_SITES(), ...DUMBO_SITES(), ...PROSPECT_SITES(), ...MIDWOOD_SITES()];
 
-export interface Ctx { /** one batch a district: south, north, uptown, west, Hoboken, DUMBO, Prospect Park, Midwood, and the ground */ B: Batch; N: Batch; U: Batch; W: Batch; H: Batch; D: Batch; P: Batch; K: Batch; G: Batch; S: Signs; M: Mats['M']; root: THREE.Group; movers: City['movers']; tree(x: number, z: number, s: number): void; /** a tree only seen from afar */ bush(x: number, z: number, s: number, y?: number): void; cutTo(p: Poly, h: number, B: Batch): Batch; blocks: Block[] }
+export interface Ctx { /** one batch a district: south, north, uptown, west, Hoboken, DUMBO, Prospect Park, Midwood, and the ground */ B: Batch; N: Batch; U: Batch; W: Batch; H: Batch; D: Batch; P: Batch; K: Batch; G: Batch; S: Signs; M: Mats['M']; root: THREE.Group; movers: City['movers']; tree(x: number, z: number, s: number): void; /** a tree or shrub with a plainer shape from afar, also on a roof (y) */ bush(x: number, z: number, s: number, y?: number): void; cutTo(p: Poly, h: number, B: Batch): Batch; blocks: Block[] }
 const roll = (seed: number) => rng(seed);
 
 export function landmarks(k: Ctx) {
@@ -97,49 +99,30 @@ const BUILT: number[][] = [];
 function B2(G: Batch, x: number, z: number, k = 1) { G.lathe('granite', x, 0.3, z, [[11 * k, 0], [11 * k, 0.8], [10 * k, 0.8], [10 * k, 0.2]], 28, hex('#b7b2a6')); roof(G, ring(x, z, 10 * k, 24), 0.75, hex('#5f7f85'), 'glassy'); G.lathe('trim', x, 0.7, z, [[0.9 * k, 0], [0.35 * k, 3.4 * k], [0.05, 6 * k]], 8, hex('#e8eef0')); }
 /* ---------- bridges ---------- */
 /** A suspension bridge along a line: s = metres from its origin. */
-function span(B: Batch, g: Grid, o: { t: [number, number]; ends: [number, number]; land: [number, number]; y: number; top: number; w: number; across: number[]; col: Col; cable: Col; stays: boolean; leg: (f: Frame) => void }) {
+function span(B: Batch, g: Grid, o: { t: [number, number]; ends: [number, number]; land: [number, number]; y: number; top: number; w: number; across: number[]; col: Col; cable: Col; leg: (f: Frame) => void }) {
   const [t0, t1] = o.t, [e0, e1] = o.ends, [l0, l1] = o.land, P = (s: number, y: number, x: number): V3 => { const v = on(g, s, x); return [v[0], y, v[1]]; }, W = o.w / 2;
   const deck = (s: number) => { const r = s < e0 ? (s - l0) / (e0 - l0) : s > e1 ? (l1 - s) / (l1 - e1) : 1; return 1 + (o.y - 1) * Math.max(0, Math.min(1, r)) ** 0.9 + (r >= 1 ? 3.2 * Math.sin(((s - e0) / (e1 - e0)) * Math.PI) : 0); };
   for (let s = l0; s < l1; s += 10) { const n = Math.min(l1, s + 10), a = deck(s), b = deck(n), th = s > e0 && s < e1 ? 3 : 2;
     B.quad('road', P(s, a, -W), P(s, a, W), P(n, b, W), P(n, b, -W), hex('#6b6d6e')); for (const x of [-W, W]) for (const e of [1, -1]) { const q = [P(s, a - th, x), P(n, b - th, x), P(n, b + 1.1, x), P(s, a + 1.1, x)] as [V3, V3, V3, V3]; if (e > 0) B.quad('matte', ...q, o.col); else B.quad('matte', q[3], q[2], q[1], q[0], o.col); }
     B.quad('matte', P(s, a - th, W), P(s, a - th, -W), P(n, b - th, -W), P(n, b - th, W), shade(o.col, 0.6)); for (const x of [-W * 0.55, -W * 0.28, W * 0.28, W * 0.55]) B.quad('paint2', P(s, a + 0.05, x - 0.12), P(s, a + 0.05, x + 0.12), P(s + 4, a + 0.05 + (b - a) * 0.4, x + 0.12), P(s + 4, a + 0.05 + (b - a) * 0.4, x - 0.12), hex('#d9d6cc'));
-    if (o.stays && s >= e0 - 60 && s < e1 + 60) B.quad('trim', P(s, a + 2, -2.2), P(s, a + 2, 2.2), P(n, b + 2, 2.2), P(n, b + 2, -2.2), hex('#a58d6d')); // the boardwalk
     if ((s < e0 || s >= e1) && a > 6 && Math.round(s / 10) % 2 === 0) B.box('granite', { x: P(s, 0, 0)[0], y: 0, z: P(s, 0, 0)[2], rx: g.dz, rz: -g.dx }, -W * 0.85, 0, -1.6, W * 0.85, a - th, 1.6, hex('#a79c8a')); }
   for (const s of o.t) { const v = P(s, 0, 0); o.leg({ x: v[0], y: 0, z: v[2], rx: g.dz, rz: -g.dx }); }
   for (const s of o.ends) { const v = P(s, 0, 0); B.box('granite', { x: v[0], y: 0, z: v[2], rx: g.dz, rz: -g.dx }, -W - 1, -1, -9, W + 1, deck(s) - 0.2, 9, hex('#a99c86')); }
   const cable = (s: number) => { const m = (t0 + t1) / 2; if (s >= t0 && s <= t1) { const q = (s - m) / ((t1 - t0) / 2), lo = deck(m) + 3; return lo + (o.top - lo) * q * q; } const [e, t] = s < t0 ? [e0, t0] : [e1, t1], q = (s - e) / (t - e), lo = deck(e) + 1; return lo + (o.top - lo) * (q * 0.62 + q * q * 0.38); };
-  for (const x of o.across) { for (let s = e0; s < e1 - 0.1; s += 7) { const n = Math.min(e1, s + 7); B.tube('cable', P(s, cable(s), x), P(n, cable(n), x), 0.32, 0.32, 5, o.cable); if (cable(s) - deck(s) > 2) B.tube('cable', P(s, deck(s) + 0.5, x), P(s, cable(s), x), 0.08, 0.08, 3, o.cable); }
-    if (o.stays) for (const t of o.t) for (const e of [-1, 1]) for (let i = 1; i <= 6; i++) { const s = t + e * i * 14; if (s > e0 && s < e1) B.tube('cable', P(t, o.top - 1.5, x), P(s, deck(s) + 0.5, x), 0.07, 0.07, 3, o.cable); } }
+  for (const x of o.across) { for (let s = e0; s < e1 - 0.1; s += 7) { const n = Math.min(e1, s + 7); B.tube('cable', P(s, cable(s), x), P(n, cable(n), x), 0.32, 0.32, 5, o.cable); if (cable(s) - deck(s) > 2) B.tube('cable', P(s, deck(s) + 0.5, x), P(s, cable(s), x), 0.08, 0.08, 3, o.cable); } }
 }
 function bridges({ B }: Ctx) {
-  const st = hex('#a1927b'), steel = hex('#6c88a0'), grey = hex('#8b9196');
-  span(B, BRIDGE, { t: [262, 545], ends: [150, 624], land: [34, 624], y: 26, top: 61, w: 19, across: [-8.6, -3, 3, 8.6], col: hex('#8d7f6b'), cable: hex('#a8a194'), stays: true, leg: f => { // granite towers, each with two pointed arches
-    B.box('granite', f, -13.5, -7, -6, 13.5, 3, 6, shade(st, 0.8)); B.box('granite', f, -12, 3, -4.6, 12, 25, 4.6, st); for (const [a, b] of [[-12, -7.6], [-2, 2], [7.6, 12]]) B.box('granite', f, a, 25, -4, b, 54, 4, st);
-    for (const c of [-4.8, 4.8]) for (let i = 0; i < 18; i++) { const w = 2.85 * (1 - ((i + 0.5) / 18) ** 1.7), y = 43 + i * 0.622; B.box('granite', f, c - 2.85, y, -3.9, c - w, y + 0.622, 3.9, st); B.box('granite', f, c + w, y, -3.9, c + 2.85, y + 0.622, 3.9, st); }
-    B.box('granite', f, -12, 54, -4.2, 12, 60.5, 4.2, st); B.box('granite', f, -12.8, 60.5, -5, 12.8, 62, 5, shade(st, 1.08)); B.box('granite', f, -12.2, 62, -4.4, 12.2, 63.2, 4.4, st); } });
+  const steel = hex('#6c88a0'), grey = hex('#8b9196');
+  brooklynBridge(B);
   const steelLeg = (c: Col, H: number, W: number) => (f: Frame) => { B.box('granite', f, -W - 3, -7, -6, W + 3, 4, 6, hex('#a79c8a')); for (const x of [-W, -W * 0.36, W * 0.36, W]) B.box('matte', f, x - 1.1, 4, -1.8, x + 1.1, H, 1.8, c); for (const y of [16, 36, H - 6]) B.box('matte', f, -W, y, -1.4, W, y + 2.6, 1.4, c); for (const [a, b] of [[-W, -W * 0.36], [W * 0.36, W]]) for (let y = 38; y < H - 8; y += 12) { B.tube('matte', at(f, a, y, 0), at(f, b, y + 10, 0), 0.4, 0.4, 4, c); B.tube('matte', at(f, b, y, 0), at(f, a, y + 10, 0), 0.4, 0.4, 4, c); } for (const x of [-W, -W * 0.36, W * 0.36, W]) B.lathe('matte', at(f, x, 0, 0)[0], H, at(f, x, 0, 0)[2], [[1.4, 0], [1.2, 2], [0.1, 3.4]], 8, c); };
-  span(B, BRIDGES[2][0], { t: [172, 492], ends: [70, 650], land: [-20, 650], y: 26, top: 64, w: 24, across: [-11, -4, 4, 11], col: steel, cable: steel, stays: false, leg: steelLeg(steel, 64, 11) });
-  span(B, { x: 400, z: -112, dx: 0.995, dz: 0.1 }, { t: [140, 400], ends: [70, 500], land: [-10, 640], y: 27, top: 62, w: 24, across: [-11, 11], col: grey, cable: grey, stays: false, leg: steelLeg(grey, 62, 11) });
+  span(B, BRIDGES[2][0], { t: [172, 492], ends: [70, 650], land: [-20, 650], y: 26, top: 64, w: 24, across: [-11, -4, 4, 11], col: steel, cable: steel, leg: steelLeg(steel, 64, 11) });
+  span(B, { x: 400, z: -112, dx: 0.995, dz: 0.1 }, { t: [140, 400], ends: [70, 500], land: [-10, 640], y: 27, top: 62, w: 24, across: [-11, 11], col: grey, cable: grey, leg: steelLeg(grey, 62, 11) });
 }
 
-/* ---------- piers, boats, islands ---------- */
-/** Small boats at their berths, drawn as part of the district: [x, z, turn]. */
-export function moor(B: Batch, R: () => number, berths: [number, number, number][]) {
-  const white = hex('#e9e6dd');
-  for (const [x, z, r] of berths) { const s = new Batch(TILE), c = Math.cos(r), n = Math.sin(r); boat(s, 9 + R() * 7, 3.4, white, 1, white); s.bufs.delete('foam');
-    for (const [m, b] of s.bufs) { const to = B.buf(m), k = to.p.length / 3; for (let i = 0; i < b.p.length; i += 3) { to.p.push(b.p[i] * c + b.p[i + 2] * n + x, b.p[i + 1], b.p[i + 2] * c - b.p[i] * n + z); to.n.push(b.n[i] * c + b.n[i + 2] * n, b.n[i + 1], b.n[i + 2] * c - b.n[i] * n); } to.c.push(...b.c); to.u.push(...b.u); for (const j of b.i) to.i.push(k + j); } }
-}
-export function boat(B: Batch, L: number, W: number, hull: Col, decks: number, top: Col, band?: Col) {
-  const H = 1.6 + L / 40, f: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, P = (y: number, k: number): V3[] => [[-L / 2, y, W / 2 * k], [L * 0.28, y, W / 2 * k], [L / 2 + (k > 0.95 ? 1 : 0), y, 0], [L * 0.28, y, -W / 2 * k], [-L / 2, y, -W / 2 * k]], a = P(-2.4, 0.86), b = P(H - 2.4, 1);
-  a.forEach((_, i) => { const j = (i + 1) % 5; B.quad('gloss', a[i], a[j], b[j], b[i], hull); }); B.quad('matte', b[0], b[1], b[3], b[4], hex('#8d9292')); B.quad('matte', b[1], b[2], b[3], b[3], hex('#8d9292'));
-  for (let i = 0; i < decks; i++) { const k = 1 - i * 0.12, y = H - 2.4 + i * 2.7; B.box('gloss', f, -L * 0.44 * k, y, -W * 0.42 * k, L * 0.27 * k, y + 2.5, W * 0.42 * k, top); for (const s of [-1, 1]) B.box('darkGlass', f, -L * 0.42 * k, y + 1, s < 0 ? -W * 0.42 * k - 0.04 : W * 0.42 * k - 0.02, L * 0.25 * k, y + 1.9, s < 0 ? -W * 0.42 * k + 0.02 : W * 0.42 * k + 0.04, [1, 1, 1]); if (band) B.box('gloss', f, -L * 0.443 * k, y, -W * 0.425 * k, L * 0.273 * k, y + 0.5, W * 0.425 * k, band); }
-  if (decks) { B.box('gloss', f, L * 0.05, H - 2.4 + decks * 2.7, -W * 0.18, L * 0.17, H + decks * 2.7, W * 0.18, top); B.lathe('gloss', -L * 0.12, H - 2.4 + decks * 2.7, 0, [[W * 0.09, 0], [W * 0.08, 3]], 10, band ?? hex('#30343a')); }
-  // the wake: uv runs back from the bow and out to either side (drawn by the `foam` material)
-  const w = 26 + L * 0.55, l = 60 + L * 3.2, x = L * 0.45; B.quad('foam', [x - l, -2.4, w], [x, -2.4, w], [x, -2.4, -w], [x - l, -2.4, -w], [W / w, 1, 1], [1, 1, 0, 1, 0, -1, 1, -1]);
-}
+/* ---------- piers, islands ---------- */
 /** Governors Island a little in from its shore, for the trees. */
 const ISLE = inset(poly(GOV), 9);
-function shoreline({ B, W, G, M, root, movers, tree }: Ctx) {
+function shoreline({ B, W, G, M, root, tree }: Ctx) {
   const quay = grow(ISLAND, SHORE), R = rng(8), deckC = hex('#b1aba0'), LAWN = hex('#5f7a42'), white = hex('#e8e8e3'), wood = hex('#6b5a45');
   /** The river's edge at a given z: west or east side. */
   const edge = (z: number, west: boolean) => { let x = west ? 1e9 : -1e9; quay.forEach((a, i) => { const b = quay[(i + 1) % quay.length]; if (a.z > z !== b.z > z) { const q = a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z); x = west ? Math.min(x, q) : Math.max(x, q); } }); return x; };
@@ -150,15 +133,11 @@ function shoreline({ B, W, G, M, root, movers, tree }: Ctx) {
   { const { x0, x1 } = pier(-60, 92, 92), o = E(x0 + 3, x1 - 3, -103, -17), i = E(x0 + 24, x1 - 24, -82, -38); solid(W, 'plaster', o, 0, 9, hex('#b9b09c'), hex('#8f938f')); roof(G, i, 9.1, hex('#3f7a3c'), 'lawn'); const c = mid(i); for (const x of [i.map(v => v.x)]) { for (const z of [-82, -60, -38]) strip(G, 'paint2', [Math.min(...x), z], [Math.max(...x), z], 0.4, 9.2, white); for (const q of [Math.min(...x), Math.max(...x), c.x]) strip(G, 'paint2', [q, -82], [q, -38], 0.4, 9.2, white); } }
   pier(90, 125, 14); pier(126, 125, 14); green(pier(172, 135, 22).q, 26); { const { q } = pier(212, 140, 26); green(q, 10); }
   for (const [z, L, w] of [[478, 70, 22], [508, 78, 30], [545, 70, 16]] as const) { const { x0, x1 } = pier(z, L, w, false); if (w === 30) { solid(B, 'glassy', E(x0 + 14, x1 - 5, z - 12, z + 12), 0, 14, hex('#8fa5ad'), hex('#c5c9c6')); roof(G, E(x0 + 18, x1 - 9, z - 8, z + 8), 14.2, LAWN, 'lawn'); } else if (w === 22) { // a tall ship
-      const s = new Batch(TILE); boat(s, 52, 9, hex('#23272b'), 0, white); s.bufs.delete('foam'); const m: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; for (const x of [-15, 0, 15]) { s.tube('matte', at(m, x, 0, 0), at(m, x, 34, 0), 0.35, 0.15, 6, hex('#c9a878')); for (const y of [12, 19, 26]) s.tube('matte', at(m, x, y, -7 + y / 9), at(m, x, y, 7 - y / 9), 0.16, 0.16, 5, hex('#3a332b')); for (const e of [-1, 1]) s.tube('iron', at(m, x - 5, 1, e * 4), at(m, x, 31, 0), 0.05, 0.05, 3, hex('#222')); } s.tube('matte', at(m, 25, 1, 0), at(m, 40, 6, 0), 0.3, 0.12, 5, hex('#c9a878')); const g = new THREE.Group(); s.build(M, g); g.position.set((x0 + x1) / 2 + 6, 0, z - w / 2 - 6); root.add(g); } }
+      const s = new Batch(TILE); boat(s, 52, 9, hex('#23272b'), 0, white); const m: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; for (const x of [-15, 0, 15]) { s.tube('matte', at(m, x, 0, 0), at(m, x, 34, 0), 0.35, 0.15, 6, hex('#c9a878')); for (const y of [12, 19, 26]) s.tube('matte', at(m, x, y, -7 + y / 9), at(m, x, y, 7 - y / 9), 0.16, 0.16, 5, hex('#3a332b')); for (const e of [-1, 1]) s.tube('iron', at(m, x - 5, 1, e * 4), at(m, x, 31, 0), 0.05, 0.05, 3, hex('#222')); } s.tube('matte', at(m, 25, 1, 0), at(m, 40, 6, 0), 0.3, 0.12, 5, hex('#c9a878')); const g = new THREE.Group(); s.build(M, g); g.position.set((x0 + x1) / 2 + 6, 0, z - w / 2 - 6); root.add(g); } }
   { const { x0 } = pier(620, 46, 40, false); for (const dz of [-10, 8]) G.lathe('paint2', x0 + 26, 0.16, 620 + dz, [[6, 0], [6.6, 0]], 20, white); }
   // a marina in the cove at Battery Park City, and slips by the ferry sheds
   moor(B, R, Array.from({ length: 22 }, (_, i) => [-520 - (i % 2) * 15, 384 + Math.floor(i / 2) * 9, i % 2 ? 0 : Math.PI])); G.box('matte', { x: -513, y: -1.6, z: 436, rx: 1, rz: 0 }, -1, 0, -56, 1, 0.5, 56, wood);
 
-  const sail = (L: number, W: number, hull: string, decks: number, top: string, band: string | undefined, a: [number, number], b: [number, number], t: number, v: number) => { const s = new Batch(TILE); boat(s, L, W, hex(hull), decks, hex(top), band ? hex(band) : undefined); const g = new THREE.Group(); s.build(M, g); g.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); root.add(g); movers.push({ o: g, a, b, t, v }); };
-  sail(84, 20, '#d9742a', 3, '#e08a3a', undefined, [96, 790], [-330, 2600], 0.12, 7); sail(30, 9, '#f2f2ee', 2, '#f2f2ee', '#2b5f9e', [395, 660], [560, -260], 0.2, 9); sail(30, 9, '#f2f2ee', 2, '#f2f2ee', '#2b5f9e', [640, -420], [385, 800], 0.55, 9); sail(28, 8, '#20304a', 1, '#eef0ee', '#d9a53a', [-560, 320], [-724, 30], 0.3, 8); sail(28, 8, '#20304a', 1, '#eef0ee', '#d9a53a', [-770, 420], [-560, 520], 0.6, 8);
-  sail(60, 15, '#5b2a22', 0, '#5b2a22', undefined, [-690, 1700], [-700, -1900], 0.36, 4); sail(20, 7.5, '#1d2a33', 2, '#c9402f', undefined, [-692, 1660], [-702, -1940], 0.374, 4); sail(54, 14, '#eef0ee', 3, '#f4f4f0', '#3a6a9a', [-690, 1700], [-700, -1900], 0.86, 4); sail(26, 7, '#f4f4f0', 1, '#f4f4f0', undefined, [-560, 900], [-600, -1200], 0.4, 8); sail(26, 7, '#e8c23a', 1, '#e8c23a', undefined, [420, 900], [330, 480], 0.4, 8);
-  for (const [x, z, h] of [[-660, 640, 16], [-360, 1050, 14], [-360, 1260, 18], [-60, 1060, 13], [-300, 1040, 15], [-700, 330, 14]] as const) { const s = new Batch(TILE); boat(s, h * 0.8, 3.4, white, 0, white); s.bufs.delete('foam'); s.tube('steel', [0.6, 0, 0], [0.6, h, 0], 0.09, 0.06, 5, white); for (const f of [0, 1]) { const T: V3[] = [[0.4, 1.6, 0], [-h * 0.36, 1.6, 0.6], [0.5, h * 0.97, 0]]; if (f) T.reverse(); s.quad('cloth', T[0], T[1], T[2], T[2], white); } s.quad('cloth', [0.8, 1.4, 0], [h * 0.36, 0.4, 0], [0.6, h * 0.8, 0.2], [0.6, h * 0.8, 0.2], white); const g = new THREE.Group(); s.build(M, g); g.rotation.set(0, x % 7, 0.1); root.add(g); movers.push({ o: g, a: [x, z], b: [x + 160, z - 240], t: R(), v: 1.6 }); }
   // Governors Island: Castle Williams, the round fort on its north-west corner; Fort Jay's four-pointed star; the long arched barracks across the island; the hills beyond
   { const red = hex('#94543f'), st = hex('#8d8478'), at2 = (a: number, r: number, x: number, z: number): [number, number] => [x + Math.cos(a) * r, z + Math.sin(a) * r];
     B.lathe('brick', 90, 0, 1152, [[17, 0], [17, 11.6], [17.4, 11.6], [17.4, 12.6], [12.4, 12.6], [12.4, 0.2]], 36, red); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283, q = at2(a, 17.02, 90, 1152), f: Frame = { x: q[0], y: 0, z: q[1], rx: Math.sin(a), rz: -Math.cos(a) }; for (const y of [1.6, 5, 8.4]) B.box('matte', f, -0.7, y, -0.3, 0.7, y + 1.7, 0.05, hex('#2c2f33'), false); }

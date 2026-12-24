@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MapHandle } from '../air/air';
-import { attachMap, mapView, openPlace, focusHood, tapBackground, syncRot, getState, useStore } from '../store';
+import { attachMap, mapView, openPlace, focusHood, tapBackground, syncRot, setAway, getState, useStore } from '../store';
 
 const TOD = ['☀ Day', '◐ Dusk'];
 
@@ -17,13 +17,13 @@ export function MapView() {
     if (!document.createElement('canvas').getContext('webgl2')) { setState('nogl'); return; } // the list and the cards still work
     const ctl = new AbortController(); let m: MapHandle | null = null; setState(0);
     import('../air/air').then(a => a.createAir(host.current!, overlay.current!, {
-      getView: mapView, onPin: openPlace, onHood: focusHood, onBackground: tapBackground, onRotate: syncRot,
+      getView: mapView, onPin: openPlace, onHood: focusHood, onBackground: tapBackground, onRotate: syncRot, onAway: setAway,
       // written straight to the DOM: this runs on camera frames
       onScale: (m, px, z) => { bar.current!.style.width = px.toFixed(1) + 'px'; barLabel.current!.textContent = m >= 1000 ? m / 1000 + ' km' : m + ' m'; pct.current!.textContent = z + '%'; },
     }, getState().rot, { base: import.meta.env.BASE_URL, still: matchMedia('(prefers-reduced-motion: reduce)').matches, signal: ctl.signal, onProgress: k => { if (!ctl.signal.aborted) setState(Math.round(k * 100)); } }))
       .then(h => {
         if (ctl.signal.aborted) return h?.destroy(); if (!h) return;
-        const s = getState(); map.current = m = h; attachMap(h); h.setTime(time.current); h.setOverview(s.mode === 'overview'); h.setActivePin(s.curPlace); h.refit(0); if (s.street) h.pause(true); setState('ready');
+        const s = getState(); map.current = m = h; attachMap(h); h.setTime(time.current); h.setOverview(s.mode === 'overview'); h.setActivePin(s.curPlace); if (s.mode === 'overview') h.home(0); else h.refit(0); if (s.street) h.pause(true); setState('ready');
       })
       .catch(e => { if (!ctl.signal.aborted) { console.error(e); setState('failed'); } });
     return () => { ctl.abort(); attachMap(null); map.current = null; m?.destroy(); };
@@ -37,7 +37,7 @@ export function MapView() {
     {state === 'failed' && <p className="nomap" role="alert">The map could not load. Reload the page to try again. Every spot is still in the list.</p>}
     {state === 'nogl' && <p className="nomap" role="alert">The 3D map can’t be drawn in this browser (it needs WebGL). Every spot is still in the list.</p>}
     <div className="mapui" hidden={!ready}>
-      <div className="looks"><button onClick={nextTod} title="Change the light">{TOD[tod]}</button></div>
+      <div className="looks"><button className="btn" onClick={nextTod} title="Change the light">{TOD[tod]}</button></div>
       <p className="credits">© OpenStreetMap contributors · NYC Open Data · NJGIN · Mapillary · Wikimedia Commons</p>
       <div className="scalebar" aria-hidden="true"><span ref={barLabel} /><div ref={bar} /></div>
       <div className="zoomctl" role="group" aria-label="Zoom">

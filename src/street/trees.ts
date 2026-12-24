@@ -23,13 +23,13 @@ function leafSpray() {
 /** Crown shapes: how far limbs lean out and lift, trunk height, how the crown thins. */
 const FORMS = [{ lean: 0.42, lift: 0.15, trunk: 2.9, fork: 6, keep: 0.8 }, { lean: 0.62, lift: 0.09, trunk: 3.0, fork: 5, keep: 0.78 }, { lean: 0.66, lift: 0.05, trunk: 3.3, fork: 4, keep: 0.84 }];
 /** Grow one tree about 9 m tall; returns its wood and leaf geometry. */
-function grow(seed: number, F: (typeof FORMS)[number], cards: number, size: number, far = false) {
+function grow(seed: number, F: (typeof FORMS)[number], cards: number, size: number, far = false, limbs = 3) {
   const R = rng(seed), B = new Batch(TILE), tips: [V3, V3][] = [], w: [number, number, number] = [0.23, 0.19, 0.145];
   const branch = (p: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number) => {
     const n = far ? 2 : depth === 0 ? 4 : 3;
     for (let i = 0; i < n; i++) {
       const q = p.clone().addScaledVector(d, len / n), r1 = r * (depth === 0 ? 0.93 : 0.84);
-      if (!far || depth < 3) B.tube('bark', p.toArray() as V3, q.clone().addScaledVector(d, r * 0.25).toArray() as V3, i === 0 && depth < 2 ? r * 1.4 : r, r1, depth < 2 ? (far ? 5 : 9) : far ? 3 : 4, w); p = q; r = r1;
+      if (!far || depth < limbs) B.tube('bark', p.toArray() as V3, q.clone().addScaledVector(d, r * 0.25).toArray() as V3, i === 0 && depth < 2 ? r * 1.4 : r, r1, depth < 2 ? (far ? 5 : 9) : far ? 3 : 4, w); p = q; r = r1;
       const sway = depth ? 0.34 : 0.1; d = d.clone().add(new THREE.Vector3((R() - 0.5) * sway, 0.05, (R() - 0.5) * sway)).normalize();
       if (depth >= 2) tips.push([p.toArray() as V3, d.toArray() as V3]);
     }
@@ -74,8 +74,11 @@ export function leafMaterial() {
 }
 
 const TINTS = { green: ['#5b7434', '#647c38', '#4f6a33', '#6f8040', '#59703a'], turning: ['#7f8640', '#94893c', '#6f7d3a', '#a8893a', '#8a7a34'], gold: ['#b39a3e', '#c0a044', '#9a9440', '#b08a34'], plum: ['#6b3436', '#7c3f36', '#5c2f35', '#8a4a38'], shrub: ['#40582c', '#4b6433', '#3a5130', '#566a36'], rose: ['#8a5a4a', '#7a6a40', '#94524c'] };
-export function plantTrees(list: TreeAt[], M: Mats['M'], root: THREE.Object3D) {
-  const leaf = leafMaterial(), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf.map, alphaTest: 0.3, side: THREE.DoubleSide }), R = rng(99), o = new THREE.Object3D(), c = new THREE.Color();
+export function foliageMaterials() { const leaf = leafMaterial(); return { leaf, depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf.map, alphaTest: 0.3, side: THREE.DoubleSide }) }; }
+/** A tree for a park seen from the air: few, large sprays of leaves on a trunk and its limbs. n picks the shape. */
+export const cityTree = (n: number) => grow([4, 23, 31][n], FORMS[n], 150, 2.5, true, 2);
+export function plantTrees(list: TreeAt[], M: Mats['M'], root: THREE.Object3D, { leaf, depth } = foliageMaterials()) {
+  const R = rng(99), o = new THREE.Object3D(), c = new THREE.Color();
   const put = (at: TreeAt[], geo: { wood?: THREE.BufferGeometry; leaves: THREE.BufferGeometry }, size: (t: TreeAt) => number) => {
     if (!at.length) return; const parts = [new THREE.InstancedMesh(geo.leaves, leaf, at.length), ...(geo.wood ? [new THREE.InstancedMesh(geo.wood, M.bark, at.length)] : [])]; parts[0].customDepthMaterial = depth;
     at.forEach((t, j) => { const s = size(t), T = TINTS[t.tint]; o.position.set(t.x, t.y, t.z); o.rotation.y = R() * 6.28; o.scale.set(s, s * (0.93 + R() * 0.16), s); o.updateMatrix(); for (const m of parts) m.setMatrixAt(j, o.matrix); parts[0].setColorAt(j, c.set(T[Math.floor(R() * T.length)])); });

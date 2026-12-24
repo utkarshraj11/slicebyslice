@@ -19,7 +19,7 @@ export interface Place {
   photos: [string | null, string | null];
 }
 
-export interface Hood { name: string; sub: string; color: string }
+export interface Hood { name: string; sub: string }
 
 export const PLACES: Place[] = [
   { id: 'bennys', hood: 'hoboken', name: "Benny Tudino's", address: '622 Washington St, Hoboken, NJ 07030', rating: null, review: '', photos: [null, null] },
@@ -38,14 +38,13 @@ export const PLACES: Place[] = [
 ];
 
 export const HOODS: Record<HoodId, Hood> = {
-  hoboken: { name: 'Hoboken', sub: 'New Jersey', color: '#7fb2d9' },
-  midtown: { name: 'Midtown West', sub: 'Manhattan', color: '#f2c230' },
-  village: { name: 'West Village', sub: 'Manhattan', color: '#e9806a' },
-  fidi: { name: 'Financial District', sub: 'Manhattan', color: '#9fc28a' },
-  dumbo: { name: 'DUMBO', sub: 'Brooklyn', color: '#c58ad1' },
-  midwood: { name: 'Midwood', sub: 'Brooklyn', color: '#f0a35e' },
+  hoboken: { name: 'Hoboken', sub: 'New Jersey' },
+  midtown: { name: 'Midtown West', sub: 'Manhattan' },
+  village: { name: 'West Village', sub: 'Manhattan' },
+  fidi: { name: 'Financial District', sub: 'Manhattan' },
+  dumbo: { name: 'DUMBO', sub: 'Brooklyn' },
+  midwood: { name: 'Midwood', sub: 'Brooklyn' },
 };
-export const HOOD_IDS = Object.keys(HOODS) as HoodId[];
 export const isHood = (s: string): s is HoodId => Object.hasOwn(HOODS, s); // not `in`: that also accepts #constructor
 
 /** Order of the list's neighborhood groups (west to east, north to south). */
