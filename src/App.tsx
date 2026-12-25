@@ -43,7 +43,7 @@ export default function App() {
   return (
     <div className={cls}>
       <MapView />
-      {s.street && <StreetView />}
+      {s.street && <StreetView key={s.curPlace} id={s.curPlace!} />}
       <Grain />
 
       <header>

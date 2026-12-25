@@ -11,14 +11,18 @@ A pizza-review map of New York City and Hoboken: 13 pizzerias in a realistic lit
 ## What's on it
 
 - **One connected city.** Hoboken, Manhattan and Brooklyn are in their real places, with distances shortened to fit. Clouds cover everything without a pizzeria, like the locked part of a game map. Landmarks include the Brooklyn Bridge, the Empire State Building, Central Park, Prospect Park, Hoboken Terminal and the Statue of Liberty.
-- **Real storefront rows.** Each pizzeria is on its real street and side. It and its neighbours are modelled on public building records and street photos, though a few facades are still guesses.
+- **Real storefront rows.** Each pizzeria is on its real street and side. It and its neighbours are modelled on public building records and street photos, though backs and a few details are still guesses.
 - **Day and dusk.** Switch the light; at dusk the windows and street lamps come on. Traffic, trains and ferries keep moving.
-- **A street to stand on.** At Joe's you can step onto Carmine St, look around, and go inside. The other pizzerias don't have this yet.
+- **Shops to step into.** You can go inside each of the 13 and look around, with its street outside the window. Colors and fittings follow photos of the real rooms; sizes are guesses.
 - **A link for every place.** [`#joes`](https://utkarshraj11.github.io/slicebyslice/#joes) opens a pizzeria and [`#village`](https://utkarshraj11.github.io/slicebyslice/#village) opens a neighborhood.
 
 | Hoboken | Joe's Pizza | Dusk |
 |---|---|---|
 | ![Hoboken, its terminal and the Hudson](docs/hoboken.jpg) | ![Joe's Pizza with its review card open](docs/joes.jpg) | ![The Financial District at dusk](docs/dusk.jpg) |
+
+| Inside Benny Tudino's | Inside John's of Bleecker Street | Inside Grimaldi's |
+|---|---|---|
+| ![Booths, the counter with a giant slice and the ovens at Benny Tudino's](docs/inside-bennys.jpg) | ![Carved booths and the coal oven at John's](docs/inside-johns.jpg) | ![The bar and the coal oven at Grimaldi's](docs/inside-grimaldis.jpg) |
 
 ## The pizzerias
 
@@ -74,7 +78,7 @@ photos: ['photos/joes-1.jpg', 'photos/joes-2.jpg'], // up to two
 
 ## How it works
 
-Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is no backend. React draws the interface, and three.js draws the map from code: there are no 3D model files.
+Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is no backend. React draws the interface, and three.js draws the city and the shops from code. Only the Statue of Liberty, some of the ships, the parked aircraft and the people are ready-made models.
 
 | Path | What it does |
 |---|---|
@@ -83,7 +87,7 @@ Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is
 | `src/air/city.ts` | Turns the plan into buildings, streets, traffic and trees |
 | `src/air/landmarks.ts`, the files named after each area, `shores.ts`, `clouds.ts` | Landmarks, the land across the rivers, and the clouds where the map ends |
 | `src/air/air.ts`, `mats.ts` | Rendering, light, camera, input, pins, materials |
-| `src/street/` | The street outside Joe's |
+| `src/street/` | Inside each pizzeria, with the street outside its windows |
 | `src/components/`, `src/store.ts` | Review card, list, buttons and app state |
 | `tools/` | Screenshots, and the scripts that fetched the building data and photos |
 
@@ -92,7 +96,7 @@ Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is
 ## Credits
 
 - Building data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, NYC Open Data, NJGIN
-- Street photos used as reference: Mapillary, Wikimedia Commons
+- Photos used as reference, none of them in this project: Mapillary, Wikimedia Commons, Google Maps and Street View
 - Roof colors read from aerial photos: NYS ITS, NJOGIS
 - 3D models: the Statue of Liberty by Gravity Jack, a cruise ship, a yacht, sailing boats, a helicopter and a jet by five others (CC BY 4.0), walkers from Microsoft Rocketbox (MIT). Authors, links and what was changed: [`public/models/CREDITS.txt`](public/models/CREDITS.txt)
 - Textures and sky: [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com) (CC0)

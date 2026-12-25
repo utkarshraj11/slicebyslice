@@ -160,16 +160,14 @@ div.bar{border-bottom:1px solid var(--line)}
 }
 @media (prefers-reduced-motion:reduce){.pin3 svg,#map canvas,.panel,.panel.open,.panel:not(.open),.btn svg{transition:none}}
 
-/* street scene */
+/* inside a pizzeria */
 .street{position:fixed;inset:0;z-index:5}
 .streethost{position:absolute;inset:0;opacity:0;transition:opacity .7s;background:#b9cbdc}
 .street.ready .streethost{opacity:1}
 .streethost canvas{display:block;touch-action:none;cursor:grab;outline:0}
 .streethost canvas:active{cursor:grabbing}
-.streetback,.streetdoor{position:absolute;left:22px;top:22px}
-.streetdoor{top:66px}
+.streetback{position:absolute;left:22px;top:22px}
 .streethint{position:absolute;left:22px;bottom:24px;padding:5px 9px;font-size:12px;line-height:16px;pointer-events:none}
 .streetcredits{position:absolute;left:22px;bottom:5px;margin:0;font-size:10px;color:#fff;opacity:.85;text-shadow:0 1px 2px rgba(0,0,0,.8);pointer-events:none}
 .app.in-street header,.app.in-street .controls,.app.in-street .hoodbar{visibility:hidden}
-@media (pointer:coarse){.streetdoor{top:74px}}
-@media (max-width:760px){.streethint{top:126px;bottom:auto}.streetcredits{display:none}.app.in-street .panel.open{top:auto;height:34vh}}
+@media (max-width:760px){.streethint{top:76px;bottom:auto}.streetcredits{display:none}.app.in-street .panel.open{top:auto;height:34vh}}

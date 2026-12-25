@@ -13,13 +13,13 @@ export interface State {
   listBy: 'hood' | 'rank';
   /** view rotation, quarter turns (0 = from the south-west) */
   rot: number;
-  /** the open place is seen from its street */
+  /** the visitor stands inside the open place */
   street: boolean;
   /** the user has turned, moved or zoomed the map away from its opening view */
   away: boolean;
 }
-/** Places with a street scene (src/street). */
-export const STREETS = ['joes'];
+/** Places you can step inside (src/street). */
+export const STREETS = ['joes', 'johns', 'bennys', 'basiles', 'panello', 'grimaldis', 'ignazios', 'difara', 'pops', 'lazzaras', 'lindustrie', 'mamas', 'upside'];
 let state: State = { mode: 'overview', curHood: null, curPlace: null, listOpen: false, listBy: 'hood', rot: 0, street: false, away: false };
 const subs = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; subs.forEach(f => f()); };
@@ -33,10 +33,10 @@ export const attachMap = (m: MapHandle | null) => { map = m; };
 export const mapView = (): MapView => ({ mode: state.mode, curHood: state.curHood, curPlace: state.curPlace, panelOpen: !!(state.curPlace || state.listOpen) });
 const refit = (dur?: number) => map?.refit(dur);
 
-/** Stop drawing the map while the street covers it. */
+/** Stop drawing the map while the shop covers it. */
 export const pauseMap = (on: boolean) => map?.pause(on);
 
-/* ---------- hash routing: #<placeId>, #<placeId>/street or #<hoodId> ---------- */
+/* ---------- hash routing: #<placeId>, #<placeId>/inside or #<hoodId> ---------- */
 let suppressHash = false, routing = false;
 function setHash(h: string) {
   if (routing) return; // the address is what we are following: writing it back would bring us here again, forever
@@ -44,10 +44,10 @@ function setHash(h: string) {
 }
 export function routeHash() {
   const h = location.hash.slice(1); // ids are plain ASCII; decoding would throw on a malformed link like #%
-  const [id, street] = h.split('/');
+  const [id, scene] = h.split('/');
   routing = true;
   try {
-    if (street === 'street' && STREETS.includes(id)) { openPlace(id); openStreet(); }
+    if (scene && STREETS.includes(id)) { openPlace(id); openStreet(); } // also the older #joes/street
     else if (PLACES.some(p => p.id === h)) openPlace(h);
     else if (isHood(h)) { closeCard(true); focusHood(h); }
     else if (state.mode !== 'overview') showOverview();
@@ -83,8 +83,8 @@ export function openPlace(id: string) {
   setHash(id);
 }
 
-/** Down to the sidewalk outside the open place, and back up. */
-export function openStreet() { if (state.curPlace && STREETS.includes(state.curPlace)) { set({ street: true }); setHash(state.curPlace + '/street'); } }
+/** Into the open place, and back out to the map. */
+export function openStreet() { if (state.curPlace && STREETS.includes(state.curPlace)) { set({ street: true }); setHash(state.curPlace + '/inside'); } }
 export function closeStreet() { if (state.street) { set({ street: false }); setHash(state.curPlace || ''); } }
 
 /* ---------- view rotation ---------- */

@@ -1,6 +1,7 @@
 /* What people know Midtown's west side by, in the same simple models as landmarks.ts: no brand names, no copies of public
    artworks. Brooklyn: dumbo.ts, prospect.ts, midwood.ts. New Jersey: hoboken.ts, newport.ts, riverwalk.ts. */
 import { at, hex, rng, type Frame } from '../street/kit';
+import { facade } from '../street/buildings';
 import { inset, poly, ring } from './plan';
 import { roof, solid, tall, tower, wallOf, walls } from './city';
 import type { Ctx } from './landmarks';
@@ -18,7 +19,11 @@ export function towns(k: Ctx) {
 
   /* ---------- Midtown's west side ---------- */
   { // a glass tower braced in triangles on an old stone base (Eighth Ave at 57th St)
-    const h = tall(182), q = inset(P.hearst, 5), g = hex('#8fa8b4'), st = hex('#cfd6d8'); tower(U, P.hearst, 22, 1, hex('#d2c6ac'), R); walls(U, q, 21, h, 'tower', 0, g, 6); roof(U, q, h, hex('#9aa3a6'));
+    const h = tall(182), q = inset(P.hearst, 5), g = hex('#8fa8b4'), st = hex('#cfd6d8'); roof(U, P.hearst, 22, hex('#a39c8e'));
+    // the six storeys of 1928 it stands on: shop windows, paired windows, columns with urns that rise past the parapet at the corners and in the middle
+    P.hearst.forEach((_, i) => { const [f, L] = wallOf(P.hearst, i), c = hex('#d8ccb1'); facade(U, S, f, L, 22, { mat: 'plaster', wall: '#cbbd9e', trim: '#d8ccb1', frame: '#33383a', storeys: 6, bays: Math.round(L / 3.2), ac: 0, courses: true, belts: [1, 5], cornice: '#c4b696', tops: ['none', 'plain', 'plain', 'plain', 'none'] }, R, true);
+      for (const x of [2.2, 4.2, L / 2 - 1, L / 2 + 1, L - 4.2, L - 2.2]) { const p = at(f, x, 0, 0.35); U.lathe('trim', p[0], 7.4, p[2], [[0.55, 0], [0.42, 0.5], [0.36, 12], [0.6, 12.8]], 12, c); U.box('trim', f, x - 0.7, 20.2, -0.1, x + 0.7, 23, 1, c); U.lathe('trim', p[0], 23, p[2], [[0.35, 0], [0.55, 0.9], [0.2, 1.8], [0, 2]], 10, c); U.box('trim', f, x - 0.7, 6.6, -0.1, x + 0.7, 7.4, 1, c); } });
+    walls(U, q, 21, h, 'tower', 0, g, 6); roof(U, q, h, hex('#9aa3a6'));
     q.forEach((_, i) => { const [f, L] = wallOf(q, i), n = Math.round(L / 10.5), w = L / n; for (let y = 22, r = 0; y < h - 3; y += 13, r++) { const t = Math.min(h, y + 13), x0 = r % 2 ? -0.5 : 0; for (let j = 0; j <= n; j++) for (const e of [-0.5, 0.5]) { const a = (j + (r % 2 ? 0.5 : 0)) * w, b = a + e * w; if (Math.min(a, b) < -0.1 || Math.max(a, b) > L + 0.1) continue; U.tube('steel', at(f, a, y, 0.25), at(f, b, t, 0.25), 0.5, 0.5, 4, st); } U.box('steel', f, 0, t - 0.35, 0, L, t + 0.35, 0.5, st, false); void x0; } }); }
   { // twin glass towers over a curved arcade, on the circle
     const g = hex('#7f98a6'); tower(U, P.twins, 30, 0, g, R); for (const [z0, z1] of [[-1705, -1688], [-1681, -1664]]) { const q = tower(U, E(-280, -250, z0, z1), tall(229), 0, g, R, [[0.9, 1.5]], 28); void q; } }

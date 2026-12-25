@@ -20,7 +20,7 @@ const UA = { 'User-Agent': 'slice-by-slice-map-build/1.0' };
 const R = 45;      // metres around the pizzeria
 const IMG = 200;   // aerial pixels across 2R (0.45 m/px: finer than the 8 px/unit facades)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-/** Where geocoding fails. 65 Wall St isn't a tax lot of its own: it sits between 63 and 67 Wall St (NYC PLUTO). */
+/** Where geocoding misses the shop's door: Upside is the fourth of six bays of 63 Wall St. */
 const AT = { upside: [40.70559, -74.00859] };
 
 /* ---------- places from src/data/places.ts ---------- */

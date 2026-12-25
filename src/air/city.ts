@@ -9,7 +9,7 @@ import { fleet } from './boats';
 import { vehicle } from './vehicles';
 import { cityTree, foliageMaterials, plantTrees, type TreeAt } from '../street/trees';
 import { PLACES } from '../data/places';
-import { ROWS } from '../data/rows';
+import { ROWS, type Piece, type Row } from '../data/rows';
 import type { Dir } from '../compass';
 import { BPC, BRIDGE, DUM, HOB, ISLAND, MWD, SHORE, TOWNS, VIL, WALL, area, clip, contains, grow, inset, lots, mid, on, plan, poly, randomFor, rect, ring, type Block, type Grid, type Poly, type Town, type Zone, NEW } from './plan';
 import { landmarks, SITES } from './landmarks';
@@ -156,43 +156,57 @@ export function house(B: Batch, S: Signs, p: Poly, Z: Zone, R: () => number, nea
 
 /* ---------- the pizzerias ---------- */
 /** Where each row stands: the left end of its street front (as seen from the street), and which way that front runs. */
-const FRONTS: Record<string, { at: [number, number]; r: [number, number]; facing: Dir; look: number; w?: number[]; /** half the angle kept clear in front, radians */ clear?: number }> = {
-  lindustrie: { at: on(VIL, 8.5, -16), r: [-VIL.dz, VIL.dx], facing: 'N', look: -0.42 },
-  mamas: { at: on(VIL, 8.5, 8.3), r: [VIL.dx, VIL.dz], facing: 'W', look: -0.5 },
-  johns: { at: on(VIL, 196.2, -8.3), r: [-VIL.dx, -VIL.dz], facing: 'E', look: 0.42 },
+const FRONTS: Record<string, { at: [number, number]; r: [number, number]; facing: Dir; look: number; w?: number[]; /** half the angle kept clear in front, radians */ clear?: number; /** the row is cut to the shape of its block */ fit?: boolean; /** where the other real rows round it start (`around` in rows.ts) */ around?: { at: [number, number]; r: [number, number] }[] }> = {
+  lindustrie: { at: on(VIL, 8.5, -8.3), r: [-VIL.dz, VIL.dx], facing: 'N', look: -0.42, around: [{ at: on(VIL, -8.5, -70), r: [VIL.dz, -VIL.dx] }] },
+  mamas: { at: on(VIL, 8.5, 8.3), r: [VIL.dx, VIL.dz], facing: 'W', look: 0.42, around: [{ at: on(VIL, 60.2, -8.3), r: [-VIL.dx, -VIL.dz] }, { at: on(VIL, -25.5, 8.3), r: [VIL.dx, VIL.dz] }, { at: on(VIL, 75.8, 8.3), r: [VIL.dx, VIL.dz] }, { at: on(VIL, 87.8, -8.3), r: [-VIL.dx, -VIL.dz] }] },
+  johns: { at: on(VIL, 264.1, -8.3), r: [-VIL.dx, -VIL.dz], facing: 'E', look: 0.42, fit: true, around: [{ at: on(VIL, 245, 8.4), r: [VIL.dx, VIL.dz] }, { at: on(VIL, 190.4, 8.4), r: [VIL.dx, VIL.dz] }, { at: on(VIL, 290.1, -8.3), r: [-VIL.dx, -VIL.dz] }] },
   joes: { at: on(VIL, 331.5, 22.3), r: [VIL.dz, -VIL.dx], facing: 'S', look: -0.45 },
-  upside: { at: on(WALL, 138, -9), r: [-WALL.dx, -WALL.dz], facing: 'N', look: 0.35, w: [18, 27] }, // 67 and 63 Wall St, narrowed to the map's block
-  bennys: { at: on(HOB, -405, -15), r: [-HOB.dx, -HOB.dz], facing: 'E', look: 0.4 },
-  basiles: { at: on(HOB, -25.7, 15), r: [HOB.dx, HOB.dz], facing: 'W', look: 0.42 },
-  panello: { at: on(HOB, -483, -289), r: [-HOB.dx, -HOB.dz], facing: 'E', look: -0.35 },
-  lazzaras: { at: [-189.5, -1112.5], r: [1, 0], facing: 'S', look: -0.35, clear: 0.55, w: [28.2, 6.4, 34.4] },
+  upside: { at: on(WALL, 138, -9), r: [-WALL.dx, -WALL.dz], facing: 'N', look: 0.35, w: [15.5, 29.5] }, // 67 and 63 Wall St, narrowed to the map's block
+  bennys: { at: on(HOB, -378.9, -15), r: [-HOB.dx, -HOB.dz], facing: 'E', look: 0.4, fit: true, around: [{ at: on(HOB, -461.1, 15), r: [HOB.dx, HOB.dz] }] },
+  basiles: { at: on(HOB, -60.5, 15), r: [HOB.dx, HOB.dz], facing: 'W', look: 0.42, fit: true, w: [9.6, 8, 8.4, 8.1, 8.6, 8.5], around: [{ at: on(HOB, -9.5, 27.6), r: [HOB.dz, -HOB.dx] }] }, // the whole block front, First to Newark St
+  panello: { at: on(HOB, -479, -289), r: [-HOB.dx, -HOB.dz], facing: 'E', look: -0.74, around: [{ at: on(HOB, -521, -271), r: [HOB.dx, HOB.dz] }] },
+  lazzaras: { at: [-189.5, -1112.5], r: [1, 0], facing: 'S', look: -0.35, clear: 0.55, around: [{ at: [-120, -1095.5], r: [-1, 0] }, { at: [-127, -1163.5], r: [-1, 0] }] },
   pops: { at: [-220, -1593], r: [0, -1], facing: 'E', look: -0.35 },
-  ignazios: { at: on(DUM, 31.5, -8), r: [-DUM.dx, -DUM.dz], facing: 'N', look: 0.62 },
-  grimaldis: { at: on(DUM, 12, -54), r: [DUM.dx, DUM.dz], facing: 'S', look: -0.4, clear: 0.6 },
-  difara: { at: on(MWD, 12, -8), r: [-MWD.dz, MWD.dx], facing: 'N', look: -0.4 },
+  ignazios: { at: on(DUM, 31.5, -8), r: [-DUM.dx, -DUM.dz], facing: 'N', look: 0.56, around: [{ at: on(DUM, 22.5, 16.5), r: [DUM.dx, DUM.dz] }] },
+  grimaldis: { at: on(DUM, 12, -54), r: [DUM.dx, DUM.dz], facing: 'S', look: -0.5, clear: 0.6, around: [{ at: on(DUM, 12, -23), r: [-DUM.dz, DUM.dx] }, { at: on(DUM, -12.3, -21.5), r: [DUM.dz, -DUM.dx] }, { at: on(DUM, -12.3, -110.5), r: [DUM.dz, -DUM.dx] }] },
+  difara: { at: on(MWD, 12, -8), r: [-MWD.dz, MWD.dx], facing: 'N', look: -0.4, clear: 0.5, w: [6, 5.6, 6.4, 5.4, 11, 5, 5, 7.6], around: [{ at: on(MWD, -12, -60), r: [MWD.dz, -MWD.dx] }, { at: on(MWD, 12, 31), r: [-MWD.dz, MWD.dx] }] },
 };
 interface Spot { pos: THREE.Vector3; n: [number, number]; /** camera azimuth that shows the front */ theta: number; facing: Dir; w: number; box: Poly }
 /** Compressed like the rest of the skyline: true to about 20 storeys, then ever less. */
 export const tall = (m: number) => (m < 60 ? m : 60 + (m - 60) * 0.46);
 
-function row(B: Batch, S: Signs, id: string): { spot: Spot; f: Frame; w: number; d: number } {
-  const { at: [x, z], r: [rx, rz], facing, look, w } = FRONTS[id], f: Frame = { x, y: 0, z, rx, rz }, n: [number, number] = [-rz, rx], row = ROWS[id], R = rng(id.charCodeAt(0) * 97 + id.length); let s = 0, spot!: Spot, deep = 0;
+const heightOf = (b: Piece) => b.storeys * (b.tall ? 4.5 : 3.35) + 1.1;
+/** The ground a building of a real row stands on, its street front along g, W wide; edges: 3 that front, 1 another street, 2 the back. `block` is what it is cut to. */
+function footprint(g: Frame, b: Piece, W: number, block?: Poly): Poly {
+  const d = Math.min(b.d, 24); let p = poly([at(g, W, 0, 0), at(g, 0, 0, 0), at(g, 0, 0, -d), at(g, W, 0, -d)].map(q => [q[0], q[2]] as const)).map((q, i) => ({ ...q, s: [3, +(b.corner === 'L'), 2, +(b.corner === 'R')][i] }));
+  if (b.cant) { const [x, , z] = at(g, b.cant, 0, 0); p = clip(p, x, z, g.rx + g.rz, g.rz - g.rx, 1); }
+  block?.forEach((_, i) => { const [e] = wallOf(block, i); p = clip(p, e.x, e.z, e.rz, -e.rx, 1); }); return p;
+}
+/** One building of a real row; `s` seeds its windows. */
+function building(B: Batch, S: Signs, p: Poly, b: Piece, W: number, s: number, R: () => number, self: Row['self'] | null = null) {
+  if (b.own) { b.own(wallOf(p, 0)[0], W, B, S); return; }
+  const k = b.look ?? {}, big = b.storeys > 12, glass = k.style === 'glass', h = heightOf(b), base = big ? (glass ? 5.4 : 17.5) : h, wall = hex(b.wall), shops: Shop[] = []; let door: number | undefined;
+  if (self) { const [a, c] = self.shopAt ?? [0, Math.min(W, 6)], e = Math.min(c, W - 1.6); const others = (m: number) => { for (let q = 0, n = Math.round(m / 5.5); q < n; q++) shops.push({ ...TRADE[trade++ % TRADE.length] }); }; others(a); const at0 = shops.length; shops.push({ w: e - a - 0.6, name: self.sign, bg: self.signBg ?? '#f3eee4', fg: self.signFg ?? '#c0302a', font: '800 serif', awn: self.awn?.[0], lamps: true, blade: true, frame: k.frame }); others(W - c > 3 ? Math.max(3, W - c) : 0); door = Math.max(0, at0 - 1); }
+  else if (k.band) for (const c of [k.band].flat()) shops.push({ ...TRADE[trade++ % TRADE.length], bg: c, fg: lum(c) < 0.45 ? '#f4efe2' : '#22201d', awn: b.awn?.[0], frame: k.frame }); // its real sign colours, an invented name
+  const st: Style = { mat: k.style === 'stone' ? 'plaster' : 'brick', wall: b.wall, trim: k.trim ?? '#c9b99e', frame: k.frame ?? '#2b2927', storeys: big ? (glass ? 1 : 5) : b.storeys, arch: b.tall ? 1 : 0, bays: k.bays, shops, door, cornice: big ? null : b.cornice, escape: k.escape ? (self && ((self.shopAt ?? [0, 6])[0] + (self.shopAt ?? [0, 6])[1]) / 2 < W / 2 ? [(k.bays ?? 4) - 2, (k.bays ?? 4) - 1] : [1, 2]) : undefined, /* clear of the pizzeria's sign */ escCol: k.escape, courses: k.style === 'stone', ac: big ? 0 : 0.12, ...b.style };
+  if (glass && !big) { tower(B, p, h, 0, wall, R); return; } // a glazed link between two lofts
+  const plain: Partial<Style> = { at: undefined, slot: undefined, bays: undefined, escape: undefined, door: undefined }; // round the corner: evenly spaced windows, flats below unless `side` says more
+  p.forEach((a, j) => { const [e, L] = wallOf(p, j); if (L < 0.2) return; if (a.s === 3) facade(B, S, e, L, base, st, R, true); else if (a.s === 1 && L > 1.8) facade(B, S, e, L, base, { ...st, ...plain, ...(b.cant && L < 3.2 ? { at: [L / 2], shops: st.shops!.slice(0, 1).map(q => ({ ...q, w: undefined, goods: undefined })) } : { ground: 'home', g: 3.95, shops: [], ...(L > 6 && b.side) }) }, R, true); else B.face('far', e, 0, 0, L, base, 0, wall, [0, 0, L, 0, L, base, 0, base], [s + j, a.s === 2 ? 0 : 4, L, base]); });
+  if (k.winAwn && k.bays) { const G = 3.95, H = (h - 0.95 - G) / (b.storeys - 1), e = wallOf(p, 0)[0], ww = Math.min(1.12, (W / k.bays) * 0.52); for (let i = 1; i < b.storeys; i++) for (let q = 0; q < k.bays; q++) { const x = ((q + 0.5) * W) / k.bays; awning(B, S, e, x - ww / 2 - 0.12, x + ww / 2 + 0.12, G + (i - 1) * H + H * 0.24 + Math.min(1.85, H * 0.58) + 0.2, 0.75, k.winAwn); } } // an awning over every window, at facade()'s spacing
+  if (big) { const H = tall(b.storeys * 3.6); tower(B, inset(p, 0.4), H, glass ? 0 : 1, wall, R, b.storeys > 30 ? [[0.55, 2.2], [0.75, 2.2], [0.9, 2]] : [[0.72, 2.5]], base); }
+  else if (b.hip) { const q = inset(p, 3.2), y = h + 3.2; if (q.length === p.length) { taper(B, 'copper', p, h, q, y, hex(b.hip)); roof(B, q, y, hex('#8fae9f')); } else rooftop(B, p, h, wall, R, false); }
+  else roofBits(B, box2lot(p, h), R, wall, st.mat, true, true, b.roof);
+}
+/** A pizzeria's row; `taken` is the ground it leaves no room on. */
+function row(B: Batch, S: Signs, id: string, blocks: Block[]): { spot: Spot; taken: Poly[] } {
+  const { at: [x, z], r: [rx, rz], facing, look, w, fit } = FRONTS[id], f: Frame = { x, y: 0, z, rx, rz }, n: [number, number] = [-rz, rx], row = ROWS[id], R = rng(id.charCodeAt(0) * 97 + id.length); let s = 0, spot!: Spot, deep = 0;
+  const c = at(f, 2, 0, -2), block = fit ? inset(blocks.find(q => contains(q.p, c[0], c[2]))!.p, 3) : undefined, taken: Poly[] = [];
   [...row.left, row.self, ...row.right].forEach((b, i) => {
-    const W = w?.[i] ?? b.w, d = Math.min(b.d, 24), g = sub(f, s, 0, 0), self = b === row.self ? row.self : null, k = b.look ?? {}, big = b.storeys > 12, glass = k.style === 'glass', h = b.storeys * (b.tall ? 4.5 : 3.35) + 1.1, base = big ? (glass ? 5.4 : 17.5) : h;
-    const p = poly([at(g, W, 0, 0), at(g, 0, 0, 0), at(g, 0, 0, -d), at(g, W, 0, -d)].map(q => [q[0], q[2]] as const)), wall = hex(b.wall), shops: Shop[] = []; let door: number | undefined;
-    if (self) { const [a, c] = self.shopAt ?? [0, Math.min(W, 6)], e = Math.min(c, W - 1.6); const others = (m: number) => { for (let q = 0, n = Math.round(m / 5.5); q < n; q++) shops.push({ ...TRADE[trade++ % TRADE.length] }); }; others(a); const at0 = shops.length; shops.push({ w: e - a - 0.6, name: self.sign, bg: self.signBg ?? '#f3eee4', fg: self.signFg ?? '#c0302a', font: '800 serif', awn: self.awn?.[0], lamps: true, blade: true, frame: k.frame }); others(W - c > 3 ? Math.max(3, W - c) : 0); door = Math.max(0, at0 - 1); }
-    else if (k.band) for (const c of [k.band].flat()) shops.push({ ...TRADE[trade++ % TRADE.length], bg: c, fg: lum(c) < 0.45 ? '#f4efe2' : '#22201d', awn: b.awn?.[0], frame: k.frame }); // its real sign colours, an invented name
-    const st: Style = { mat: k.style === 'stone' ? 'plaster' : 'brick', wall: b.wall, trim: k.trim ?? '#c9b99e', frame: k.frame ?? '#2b2927', storeys: big ? (glass ? 1 : 5) : b.storeys, arch: b.tall ? 1 : 0, bays: k.bays, shops, door, cornice: big ? null : b.cornice, escape: k.escape ? (self && ((self.shopAt ?? [0, 6])[0] + (self.shopAt ?? [0, 6])[1]) / 2 < W / 2 ? [(k.bays ?? 4) - 2, (k.bays ?? 4) - 1] : [1, 2]) : undefined, /* clear of the pizzeria's sign */ escCol: k.escape, courses: k.style === 'stone', ac: big ? 0 : 0.12 };
-    if (glass && !big) { tower(B, p, h, 0, wall, R); s += W; return; } // a glazed link between two lofts
-    p.forEach((_, j) => { const [e, L] = wallOf(p, j); if (j === 0) facade(B, S, e, L, base, st, R, true); else B.face('far', e, 0, 0, L, base, 0, wall, [0, 0, L, 0, L, base, 0, base], [s + j, j === 2 ? 0 : 4, L, base]); });
-    if (k.winAwn && k.bays) { const G = 3.95, H = (h - 0.95 - G) / (b.storeys - 1), e = wallOf(p, 0)[0], ww = Math.min(1.12, (W / k.bays) * 0.52); for (let i = 1; i < b.storeys; i++) for (let q = 0; q < k.bays; q++) { const x = ((q + 0.5) * W) / k.bays; awning(B, S, e, x - ww / 2 - 0.12, x + ww / 2 + 0.12, G + (i - 1) * H + H * 0.24 + Math.min(1.85, H * 0.58) + 0.2, 0.75, k.winAwn); } } // an awning over every window, at facade()'s spacing
-    if (big) { const H = tall(b.storeys * 3.6); tower(B, inset(p, 0.4), H, glass ? 0 : 1, wall, R, b.storeys > 30 ? [[0.55, 2.2], [0.75, 2.2], [0.9, 2]] : [[0.72, 2.5]], base); }
-    else if (b.hip) { const q = inset(p, 3.2), y = h + 3.2; if (q.length === p.length) { taper(B, 'copper', p, h, q, y, hex(b.hip)); roof(B, q, y, hex('#8fae9f')); } else rooftop(B, p, h, wall, R, false); }
-    else roofBits(B, box2lot(p, h), R, wall, st.mat, true, true, b.roof);
+    const W = w?.[i] ?? b.w, g = sub(f, s, 0, 0), self = b === row.self ? row.self : null, p = footprint(g, b, W, block); building(B, S, p, b, W, s, R, self); taken.push(grow(p, 0.3)); // a little over the pavement, so that what is left of the block keeps its street edges
     if (self) { const [a, c] = self.shopAt ?? [0, Math.min(W, 6)], q = at(g, Math.min((a + c) / 2, W - 2), 5.2, 0.6); spot = { pos: new THREE.Vector3(...q), n, theta: Math.atan2(n[0], n[1]) + look, facing, w: W, box: p }; }
-    s += W; deep = Math.max(deep, d);
+    s += W; deep = Math.max(deep, Math.min(b.d, 24));
   });
-  return { spot, f, w: s, d: deep };
+  return { spot, taken: fit ? taken : [poly([at(f, s, 0, 0.5), at(f, 0, 0, 0.5), at(f, 0, 0, -deep), at(f, s, 0, -deep)].map(v => [v[0], v[2]] as const))] };
 }
 const lum = (c: string) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); return 0.3 * r + 0.59 * g + 0.11 * b; };
 let trade = 0;
@@ -253,13 +267,14 @@ export async function buildCity(M: Mats['M'], models: Models, folk: People, S: S
   const built = ([[HOB, -164, -78, 113, 118], [HOB, -562, -419, 113, 118], [NEW, 12, 29, -76, -54], [NEW, 22, 30, -110, -92], [NEW, 180, 201, -263, -257], [NEW, 205, 319, -263, -221], [NEW, 273, 281, -216, -210], [NEW, 210, 225, -56, -33], [NEW, 222, 239, -76, -56],
     [NEW, 248, 272, -57, -32], [NEW, 28, 53, -4, 28], [NEW, 70, 85, -56, -44]] as [Grid, number, number, number, number][]).map(q => rect(...q)), inside = (x: number, z: number) => x < -700 && built.some(q => contains(q, x, z));
   const tree = (x: number, z: number, s: number, R: () => number) => { if (inside(x, z)) return; if (Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 95)) fine.push({ x, z, y: 0.1, dbh: 4 + s * 7, far: true, form: R() < 0.5 ? 1 : 2, tint: 'green' }); else leafy.push({ x, z, c: pick(greens, R), s: s * (0.9 + R() * 0.3) }); };
-  const row0: Record<string, ReturnType<typeof row>> = {}; trade = 0; for (const id in FRONTS) { row0[id] = row(area4['pins-' + PLACES.find(p => p.id === id)!.hood], S, id); spots[id] = row0[id].spot; cutB[id] = new Batch(TILE); }
+  const pinsB = (id: string) => area4['pins-' + PLACES.find(p => p.id === id)!.hood], row0: Record<string, ReturnType<typeof row>> = {}; trade = 0; for (const id in FRONTS) { row0[id] = row(pinsB(id), S, id, blocks); spots[id] = row0[id].spot; }
   /** Whether a spot is seen from close enough for kerbs, cornices and street trees. */
   const detail = (t: Town, x: number, z: number) => t !== 'manhattan' || z > -800 || !phone || Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 260);
   const near = Object.values(spots).map(q => ({ x: q.pos.x, z: q.pos.z, r: phone ? 24 : 46 }));
-  /** Whether something this tall over this footprint would hide a front from the camera that shows it. */
-  const hides = (p: Poly, h: number) => { const c = mid(p); return Object.keys(spots).find(id => { const s = spots[id]; if (Math.hypot(s.pos.x - c.x, s.pos.z - c.z) > 110) return false;
-    for (const k of [-0.5, 0, 0.5]) for (let w = FRONTS[id].clear ?? 0.3, a = -w; a <= w + 0.01; a += 0.1) for (let t = 3; t < 100; t += 2.5) { if (h < 1 + t * 0.5) break; const e = s.theta + a, x = s.pos.x - s.n[1] * -k * 12 + Math.sin(e) * t, z = s.pos.z + s.n[0] * -k * 12 + Math.cos(e) * t; if (contains(p, x, z)) return true; } return false; }); };
+  /** The pizzerias whose fronts something this tall over this footprint would hide from the camera that shows them, joined by '+'. */
+  const hides = (p: Poly, h: number) => { const c = mid(p); return Object.keys(spots).filter(id => { const s = spots[id]; if (Math.hypot(s.pos.x - c.x, s.pos.z - c.z) > 110) return false;
+    for (const k of [-0.5, 0, 0.5]) for (let w = FRONTS[id].clear ?? 0.3, a = -w; a <= w + 0.01; a += 0.1) for (let t = 3; t < 100; t += 2.5) { if (h < 1 + t * 0.5) break; const e = s.theta + a, x = s.pos.x - s.n[1] * -k * 12 + Math.sin(e) * t, z = s.pos.z + s.n[0] * -k * 12 + Math.cos(e) * t; if (contains(p, x, z)) return true; } return false; }).join('+'); };
+  const cutFor = (ids: string) => (cutB[ids] ??= new Batch(TILE));
 
   /* ground: roadway, blocks, the shore round the island */
   const river = toRiver(streets, blocks);
@@ -276,7 +291,8 @@ export async function buildCity(M: Mats['M'], models: Models, folk: People, S: S
   await tick(0.05);
 
   /* blocks */
-  const taken = [...SITES(), ...Object.values(row0).map(q => poly([at(q.f, q.w, 0, 0.5), at(q.f, 0, 0, 0.5), at(q.f, 0, 0, -q.d), at(q.f, q.w, 0, -q.d)].map(v => [v[0], v[2]] as const)))];
+  const taken = [...SITES(), ...Object.values(row0).flatMap(q => q.taken)];
+  for (const id in FRONTS) FRONTS[id].around?.forEach(({ at: [x, z], r: [rx, rz] }, i) => { let s = 0; for (const b of ROWS[id].around![i]) { const p = footprint(sub({ x, y: 0, z, rx, rz }, s, 0, 0), b, b.w), cut = hides(p, heightOf(b)); building(cut ? cutFor(cut) : pinsB(id), S, p, b, b.w, x + s, randomFor(p)); taken.push(grow(p, 0.3)); s += b.w; } });
   const rest: { p: Poly; b: Block }[] = [];
   for (const b of blocks) {
     const R = randomFor(b.p), c = mid(b.p), isPark = b.zone === 'park', q = inset(b.p, 3), flags = q.length === b.p.length, [col, m] = isPark ? [LAWN, 'lawn'] : [PAVE, 'pave']; roof(G, flags ? q : b.p, 0.15, col, m);
@@ -289,7 +305,7 @@ export async function buildCity(M: Mats['M'], models: Models, folk: People, S: S
     if (detail(b.town, c.x, c.z)) b.p.forEach((v, i) => { if (v.s === 2) return; const [f, L] = wallOf(b.p, i), n = b.p.length, r = (k: number, e: number) => (flags && b.p[e].s !== 2 ? round(b.p, k) : 0); G.face('pave', f, r((i + 1) % n, (i + 1) % n), 0, L - r(i, (i + n - 1) % n), 0.15, 0, hex('#9a958b')); // kerb (casts no shadow: on something this low it only shows as a ragged edge), street trees
       for (let t = 4 + R() * 5; t < L - 4; t += 8 + R() * 7) if (R() < (b.zone === 'fidi' ? 0.16 : b.zone === 'soho' || b.zone === 'tribeca' ? 0.2 : b.zone === 'midtown' || b.zone === 'dumbo' ? 0.25 : ['village', 'hoboken', 'uptown'].includes(b.zone) ? 0.78 : 0.45)) { const q = at(f, t, 0, -0.9); if (!Object.values(spots).some(s => Math.hypot(s.pos.x - q[0], s.pos.z - q[2]) < 17)) { tree(q[0], q[2], 0.5 + R() * 0.4, R); if (!inside(q[0], q[2])) { const a = at(f, t - 0.8, 0, -0.9), e = at(f, t + 0.8, 0, -0.9); strip(G, 'paint2', [a[0], a[2]], [e[0], e[2]], 1.2, 0.17, PIT); } } } });
     if (isPark || b.zone === 'site' || b.zone === 'uptown') continue;
-    let left = [inset(b.p, 3)]; for (const q of taken) left = left.flatMap(p => (p.length ? subtract(p, q) : []));
+    let left = [inset(b.p, 3)]; for (const q of taken) left = left.flatMap(p => (p.length ? subtract(p, q) : [])); left = left.filter(p => 2 * area(p) > 3.4 * p.reduce((l, a, i) => { const b = p[(i + 1) % p.length]; return l + Math.hypot(a.x - b.x, a.z - b.z); }, 0)); // a strip behind a real row is a yard, not a building lot
     for (const p of left) if (p.length > 2) rest.push({ p, b });
   }
   let n = 0;
@@ -301,7 +317,7 @@ export async function buildCity(M: Mats['M'], models: Models, folk: People, S: S
     const T: Record<string, [[number, number], [number, number]]> = { village: [[6.4, 10.5], [13, 18]], nyu: [[13, 24], [18, 24]], soho: [[8, 17], [21, 27]], tribeca: [[10, 20], [22, 28]], les: [[7.4, 12], [17, 22]], chelsea: [[9, 24], [20, 27]], midtown: [[20, 42], [28, 34]], fidi: [[22, 36], [40, 60]], hoboken: quarter(p) === 'new' ? [[9, 26], [17, 22]] : [[6, 8.8], [13, 17]], riverfront: [[26, 38], [24, 24]], dumbo: [[18, 34], [22, 24]] };
     const [w, d] = T[Z] ?? T.fidi;
     for (const l of lots(p, w, d, R)) {
-      const h0 = Z === 'midtown' ? 60 : Z === 'fidi' ? 70 : 24, id = hides(l.p, h0), D = id ? cutB[id] : B, k = mid(l.p);
+      const h0 = Z === 'midtown' ? 60 : Z === 'fidi' ? 70 : 24, id = hides(l.p, h0), D = id ? cutFor(id) : B, k = mid(l.p);
       if (BRIDGES.some(([g, a0, a1]) => { const t = (k.x - g.x) * g.dx + (k.z - g.z) * g.dz, o = Math.abs((k.x - g.x) * g.dz - (k.z - g.z) * g.dx); return t > a0 && t < a1 && o < (b.town === 'dumbo' ? 24 : 15); })) continue;
       if (Z === 'riverfront') tower(D, inset(l.p, 1.5), 26 + R() * 30, R() < 0.4 ? 0 : 3, hex(pick(['#a4553f', '#b98d6d', '#8fa9b5', '#c9b697', '#7f98a6'], R)), R, R() < 0.5 ? [[0.8, 2.5]] : []);
       else if (Z === 'fidi' || Z === 'midtown') {
@@ -345,7 +361,7 @@ export async function buildCity(M: Mats['M'], models: Models, folk: People, S: S
 
   /* landmarks, bridges, the shores beyond */
   const movers: City['movers'] = [], low: Item[] = [];
-  const cutTo = (p: Poly, h: number, B: Batch) => { const id = hides(p, h); return id ? cutB[id] : B; };
+  const cutTo = (p: Poly, h: number, B: Batch) => { const id = hides(p, h); return id ? cutFor(id) : B; };
   const ctx = { B: area4.south, N: area4.north, U: area4.uptown, W: area4.west, H: area4.hoboken, D: area4.dumbo, P: area4.slope, K: area4.midwood, PW: area4.parkwest, PE: area4.parkeast, L: area4.stoops, G, S, M, models, root, movers, tree: (x: number, z: number, s: number) => tree(x, z, s, R), bush: (x: number, z: number, s: number, y = 0) => { const c = pick(greens, R); if (y || !inside(x, z)) low.push({ x, y, z, c, s }); }, cutTo, blocks };
   landmarks(ctx); towns(ctx); central(ctx); uptown(ctx); dumbo(ctx); prospect(ctx); midwood(ctx); hoboken(ctx); newport(ctx); riverwalk(ctx);
   shores(ctx); const sail = fleet(M, models, root);

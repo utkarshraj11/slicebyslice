@@ -36,7 +36,7 @@ function Card({ p, body }: { p: (typeof PLACES)[number]; body: RefObject<HTMLDiv
       <a className="gmaps" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name}, ${p.address}`)}`} target="_blank" rel="noopener noreferrer">
         Open in Google Maps<span aria-hidden="true"> ↗</span><span className="sr"> (opens in a new tab)</span>
       </a>
-      {STREETS.includes(p.id) && !street && <button className="btn primary tostreet" onClick={openStreet}>Step onto the street</button>}
+      {STREETS.includes(p.id) && !street && <button className="btn primary tostreet" onClick={openStreet}>Step inside</button>}
       {has && <div className="score"><b>{p.rating}</b>/{RATING_MAX}<span className="slices" aria-hidden="true">{[0, 1, 2, 3, 4].map(k => <SliceIcon key={k} fill={k < filled} />)}</span></div>}
       {photo(0)}
       {p.review && <><h3>My review</h3><p className="review">{p.review}</p></>}

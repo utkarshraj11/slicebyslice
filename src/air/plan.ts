@@ -135,7 +135,11 @@ export function plan() {
   st('Seventh Ave', 22, [-105, 0], NS, vil);
   const T: [number, number] = [VIL.dx, VIL.dz], U: [number, number] = [VIL.dz, -VIL.dx];
   for (const [o, n] of [[0, 'Bleecker St'], [-78, 'Bedford St'], [-154, 'Hudson St'], [-230, 'Washington St'], [76, 'W 4th St'], [150, 'Waverly Pl']] as const) st(n, o === 0 ? 10.5 : o === -154 ? 15 : 9.5, on(VIL, 0, o), T, vil);
-  for (const [t, n] of [[-68, 'W 10th St'], [-136, 'Perry St'], [-204, 'W 11th St'], [0, 'Christopher St'], [68, 'Grove St'], [136, 'Barrow St'], [204, 'Morton St'], [272, 'Leroy St'], [340, 'Carmine St'], [408, 'Downing St']] as const) st(n, t === 0 || t === 340 ? 11 : 9.5, on(VIL, t, 0), U, vil);
+  for (const [t, n] of [[-68, 'W 10th St'], [-136, 'Perry St'], [-204, 'W 11th St'], [0, 'Christopher St'], [68, 'Grove St'], [136, 'Barrow St'], [340, 'Carmine St'], [408, 'Downing St']] as const) st(n, t === 0 || t === 340 ? 11 : 9.5, on(VIL, t, 0), U, vil);
+  // as in life Jones St runs from Bleecker to W 4th St only, opposite John's, and Morton St ends at Bleecker; John's block between them is the tip Seventh Ave cuts off
+  const out = (c: { x: number; z: number }) => (c.x - VIL.x) * VIL.dz - (c.z - VIL.z) * VIL.dx;
+  st('Jones St', 9.5, on(VIL, 237.2, 0), U, c => vil(c) && out(c) > 0 && out(c) < 76);
+  st('Commerce St', 9.5, on(VIL, 204, 0), U, c => vil(c) && (c.x < -105 || out(c) > 76)); st('Morton St', 9.5, on(VIL, 272, 0), U, c => vil(c) && (out(c) < 0 || out(c) > 76));
   // north of the tilted grid, between W 14th and W 12th
   for (const x of [-105, -205, -300]) st('Eighth Ave', 18, [x, 0], NS, c => west(c) && c.x < 17 && c.z < -424);
   // Washington Square and the university, square to Sixth Ave
@@ -173,6 +177,7 @@ export function plan() {
   for (const t of [-54, 46, 88]) st('Pine St', 10, on(BWY, t, 0), W, c => wst(c) && (t !== 46 || c.x > 0));
   st('Water St', 14, on(BWY, 0, 148), B, wst);
   st('William St', 10, on(BWY, 0, 84), B, c => wst(c) && c.z < 540 + (c.x + 13) * 0.25);
+  st('Hanover St', 9, on(WALL, 86, 0), B, c => { const x = c.x - WALL.x, z = c.z - WALL.z, s = x * WALL.dz - z * WALL.dx; return wst(c) && s < 0 && s > -45 && x > 50; }); // between 55 and 63 Wall St
 
   // Chelsea and Midtown: 14th, 17th, 20th, 23rd, 28th, 31st, 34th, 36th, 38th, 40th, 42nd, 45th, 48th, 52nd, 55th, 57th, 59th St
   const north = (c: { z: number }) => c.z < -560;

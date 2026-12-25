@@ -6,11 +6,16 @@ export type Pt = [number, number];
 export interface Lot { p: Pt[]; h: number; y: number; box: [number, number, number, number] }
 export type Goods = 'flowers' | 'produce' | 'cafe' | 'books' | 'board';
 type Draw = (g: CanvasRenderingContext2D) => void;
-export interface Shop { w?: number; name: string; bg: string; fg: string; awn?: string; frame?: string; font?: string; goods?: Goods; blade?: boolean; lamps?: boolean; own?: (f: Frame, w: number) => void; panel?: [Draw, Draw] } // panel: a drawn sign (720 x 150) and awning valance (900 x 48)
+export interface Shop { w?: number; name: string; bg: string; fg: string; awn?: string; frame?: string; font?: string; goods?: Goods; blade?: boolean; lamps?: boolean; own?: (f: Frame, w: number, B: Batch, S: Signs) => void; /** `own` draws all of it, sign and awning too */ bare?: boolean; /** a stretch of plain wall */ blank?: boolean; panel?: [Draw, Draw] } // panel: a drawn sign (720 x 150) and awning valance (900 x 48)
+/** What crowns a window: a lintel, nothing, a round head, a stone frame with a keystone, a curved pediment or a straight hood on brackets. */
+export type Top = 'plain' | 'none' | 'round' | 'frame' | 'pediment' | 'hood';
 export interface Style {
   mat: 'brick' | 'plaster'; wall: string; trim: string; frame: string; storeys?: number; bays?: number; shops?: Shop[]; door?: number; /* which shop the way up to the flats follows (0); -1: before the first */ cornice?: string | null; escape?: [number, number] | [number, number][]; escCol?: string;
   arch?: number; /* storeys from the top with round-headed windows */ heads?: string; /* lintels and sills in another colour */ parapet?: string; courses?: boolean; stone?: boolean; /* stone blocks around windows and corners */
   mansard?: string; band?: string; ground?: 'shop' | 'home'; ac?: number;
+  g?: number; /* height of a ground floor without shops */ win?: number; /* width of a window */
+  at?: number[]; /* middles of the windows, metres from the left end, where they are not evenly spaced */ tops?: Top[]; /* storey by storey, from the one over the shops */ slot?: number; /* a column of narrow windows, by turns oval, at this place */
+  belts?: number[]; /* a heavy course on dentils under these storeys (1 = the one over the shops) */ stripes?: number; /* pale courses all over this storey */ quoins?: 'L' | 'R' | 'LR'; foot?: { mat: 'brick' | 'plaster'; wall: string; h: number }; /* the ground floor's wall, and how far it reaches above the shops */
 }
 
 /** Unpack [flat points, height, year][]: drop near-collinear points, wind every polygon the same way. */
@@ -34,7 +39,7 @@ export const inside = (l: Lot, x: number, z: number) => {
 const GLASS: Col = [1, 1, 1];
 let seed = 1;
 /** A window set back in its opening: reveals, frame, sashes, sill, lintel, sometimes an air conditioner. */
-export function windowAt(B: Batch, f: Frame, x: number, y: number, w: number, h: number, s: { wall: Col; mat: string; trim: Col; frame: Col; kind?: number; ac?: boolean; lintel?: boolean; arch?: boolean; stone?: boolean }) {
+export function windowAt(B: Batch, f: Frame, x: number, y: number, w: number, h: number, s: { wall: Col; mat: string; trim: Col; frame: Col; kind?: number; ac?: boolean; lintel?: boolean; arch?: boolean; stone?: boolean; top?: Top }) {
   const D = -0.2, z = -0.13, k = seed++;
   B.quad(s.mat, at(f, x, y, 0), at(f, x, y, D), at(f, x, y + h, D), at(f, x, y + h, 0), s.wall); B.quad(s.mat, at(f, x + w, y, D), at(f, x + w, y, 0), at(f, x + w, y + h, 0), at(f, x + w, y + h, D), s.wall);
   B.quad(s.mat, at(f, x, y + h, D), at(f, x + w, y + h, D), at(f, x + w, y + h, 0), at(f, x, y + h, 0), s.wall);
@@ -51,6 +56,11 @@ export function windowAt(B: Batch, f: Frame, x: number, y: number, w: number, h:
   } else if (s.stone) { // splayed stone head with a keystone, blocks down both jambs
     for (let i = 0, k2 = Math.floor(h / 0.3); i < k2; i++) for (const e of [0, 1]) { const o = i % 2 ? 0.14 : 0.24, x0 = e ? x + w : x - o; B.box('trim', f, x0, y + i * 0.3, 0, x0 + o, y + i * 0.3 + 0.285, 0.05, s.trim, false); }
     for (let i = -2; i <= 2; i++) { const a = x + w / 2 + i * w * 0.24, o = i * 0.07; B.quad('trim', at(f, a - w * 0.115, y + h, 0.06), at(f, a + w * 0.115, y + h, 0.06), at(f, a + w * 0.125 + o, y + h + (i ? 0.38 : 0.52), 0.06), at(f, a - w * 0.125 + o, y + h + (i ? 0.38 : 0.52), 0.06), shade(s.trim, i ? 1 : 1.08)); }
+  } else if (s.top === 'frame') {
+    for (const e of [x - 0.18, x + w]) B.box('trim', f, e, y - 0.05, 0, e + 0.18, y + h, 0.07, s.trim, false); B.box('trim', f, x - 0.18, y + h, 0, x + w + 0.18, y + h + 0.2, 0.08, s.trim, false); B.box('trim', f, x - 0.25, y + h + 0.2, 0, x + w + 0.25, y + h + 0.28, 0.17, s.trim, false); B.box('trim', f, x + w / 2 - 0.12, y + h - 0.03, 0, x + w / 2 + 0.12, y + h + 0.44, 0.2, shade(s.trim, 0.94), false);
+  } else if (s.top === 'pediment' || s.top === 'hood') {
+    const a = x - 0.24, b = x + w + 0.24, top = y + h; for (const e of [a, b - 0.2]) B.box('trim', f, e, top - 0.34, 0, e + 0.2, top + 0.1, 0.17, shade(s.trim, 0.9), false); B.box('trim', f, a, top + 0.06, 0, b, top + 0.22, 0.12, s.trim, false); B.box('trim', f, a - 0.06, top + 0.22, 0, b + 0.06, top + 0.32, 0.26, s.trim, false);
+    if (s.top === 'pediment') { const n = 8, r = (b - a) / 2 + 0.06, y0 = top + 0.32, q = (i: number, k: number, z: number) => at(f, x + w / 2 + Math.cos((i / n) * Math.PI) * r * k, y0 + Math.sin((i / n) * Math.PI) * 0.46 * k, z); for (let i = 0; i < n; i++) { B.quad('trim', q(i + 1, 0, 0.1), q(i, 0, 0.1), q(i, 0.8, 0.1), q(i + 1, 0.8, 0.1), shade(s.trim, 0.82)); B.quad('trim', q(i + 1, 0.76, 0.26), q(i, 0.76, 0.26), q(i, 1, 0.26), q(i + 1, 1, 0.26), s.trim); B.quad('trim', q(i + 1, 1, 0.26), q(i, 1, 0.26), q(i, 1, 0), q(i + 1, 1, 0), s.trim); } }
   } else if (s.lintel !== false) { B.box('trim', f, x - 0.12, y + h, 0, x + w + 0.12, y + h + 0.24, 0.05, s.trim, false); B.box('trim', f, x - 0.17, y + h + 0.24, 0, x + w + 0.17, y + h + 0.31, 0.12, s.trim, false); }
   if (s.ac) { const c = hex('#b9b7ae'); B.box('matte', f, x + w * 0.16, y + t, D, x + w * 0.84, y + 0.46, 0.3, c); for (let i = 0; i < 6; i++) B.box('iron', f, x + w * 0.2, y + 0.11 + i * 0.05, 0.3, x + w * 0.8, y + 0.125 + i * 0.05, 0.306, hex('#6b6a64'), false); }
 }
@@ -86,8 +96,8 @@ export function cornice(B: Batch, f: Frame, L: number, y: number, c: Col, deep =
 }
 
 /** A sloped awning with a hanging valance over [x0, x1], optionally lettered. */
-export function awning(B: Batch, S: Signs, f: Frame, x0: number, x1: number, y: number, out: number, col: string, text?: Uv) {
-  const c = hex(col), lo = y - 0.75, v = 0.26;
+export function awning(B: Batch, S: Signs, f: Frame, x0: number, x1: number, y: number, out: number, col: string, text?: Uv, v = 0.26) {
+  const c = hex(col), lo = y - 0.75;
   B.quad('cloth', at(f, x0, lo, out), at(f, x1, lo, out), at(f, x1, y, 0.03), at(f, x0, y, 0.03), c);
   if (text) S.face(B, f, x0, lo - v, x1, lo, out + 0.004, text); else B.face('cloth', f, x0, lo - v, x1, lo, out, c);
   for (let i = 0, n = Math.round((x1 - x0) / 0.24), d = (x1 - x0) / n; i < n; i++) { const a = x0 + i * d; B.quad('cloth', at(f, a + d * 0.2, lo - v - 0.06, out), at(f, a + d * 0.8, lo - v - 0.06, out), at(f, a + d, lo - v, out), at(f, a, lo - v, out), c); } // scalloped edge
@@ -111,6 +121,8 @@ function goods(B: Batch, S: Signs, g: Frame, w: number, kind: Goods, R: () => nu
 
 /** One shop: stall riser, plate glass over a lit room, glazed door, sign band. */
 function shopfront(B: Batch, S: Signs, f: Frame, x0: number, x1: number, H: number, s: Shop, R: () => number, st: Style, wall: Col) {
+  if (s.blank) { B.box(st.foot?.mat ?? st.mat, f, x0, 0, -0.4, x1, H, 0, st.foot ? hex(st.foot.wall) : wall); return; }
+  if (s.own && s.bare) { s.own(sub(f, x0, 0, 0), x1 - x0, B, S); return; }
   const fr = hex(s.frame ?? '#23211f'), g = sub(f, x0, 0, 0), w = x1 - x0, top = H - 0.95, D = -0.35, bg = hex(s.bg), v = Math.floor(R() * 3);
   B.box('gloss', g, 0, top, D, w, H - 0.8, 0.05, fr);
   if (s.panel) { // a sign board on the brick, over a lettered awning
@@ -125,7 +137,7 @@ function shopfront(B: Batch, S: Signs, f: Frame, x0: number, x1: number, H: numb
     if (s.blade) { const uv = S.text(s.name, s.bg, s.fg, 1.9, s.font ?? '700', 0.3); B.tube('iron', at(g, 0.35, H + 0.62, 0), at(g, 0.35, H + 0.62, 1.15), 0.02, 0.02, 6, hex('#1b1b1b')); B.box('matte', g, 0.33, H + 0.04, 0.12, 0.37, H + 0.6, 1.12, shade(bg, 0.8)); for (const [z, t] of [[1.12, 1], [0.12, -1]]) S.face(B, sub(g, 0.35, 0, z, (t * Math.PI) / 2), 0, H + 0.06, 1, H + 0.58, 0.022, uv); }
   }
   B.box('gloss', g, 0, 0, D, 0.14, top, 0.02, fr); B.box('gloss', g, w - 0.14, 0, D, w, top, 0.02, fr);
-  if (s.own) { s.own(g, w); return; }
+  if (s.own) { s.own(g, w, B, S); return; }
   const dw = 1.05, right = R() < 0.5, d0 = right ? w - 0.14 - dw : 0.14, a = right ? 0.14 : 0.14 + dw, b = right ? w - 0.14 - dw : w - 0.14, k = ((seed++ * 0.618) % 1) * 97, sill = v === 2 ? 0.3 : 0.6, W = b - a;
   B.box('gloss', g, a, 0, D, b, sill, -0.02, fr); B.face('room', g, a, sill, b, top, D + 0.2, GLASS, [0, 0, W, 0, W, top - sill, 0, top - sill], [W, top - sill, k, s.goods === 'cafe' ? 4 : s.goods ? 1 : 1 + 2 * Math.floor(R() * 2)]);
   const n = Math.max(1, Math.round(W / (v === 1 ? 1.1 : 1.8)));
@@ -143,14 +155,14 @@ function shopfront(B: Batch, S: Signs, f: Frame, x0: number, x1: number, H: numb
 
 /** A whole street front over the edge the frame starts at. */
 export function facade(B: Batch, S: Signs, f: Frame, L: number, h: number, s: Style, R: () => number, street: boolean) {
-  const wall = hex(s.wall), trim = hex(s.trim), fr = hex(s.frame), heads = hex(s.heads ?? s.trim), n = s.storeys ?? Math.max(1, Math.round(h / 3.35)), shops = street && s.ground !== 'home' && L > 3.2;
-  const G = shops ? 3.95 : Math.min(3.5, h / n), top = h - (s.mansard ? 1.9 : 0.95), H = n > 1 ? (top - G) / (n - 1) : 0, bays = Math.max(1, L < 1.8 ? 0 : s.bays ?? Math.round(L / 2.35)), ww = Math.min(1.12, (L / bays) * 0.52);
-  const xs = Array.from({ length: L < 1.8 ? 0 : bays }, (_, i) => ((i + 0.5) * L) / bays - ww / 2);
+  const wall = hex(s.wall), trim = hex(s.trim), fr = hex(s.frame), heads = hex(s.heads ?? s.trim), n = s.storeys ?? Math.max(1, Math.round(h / 3.35)), shops = street && s.ground !== 'home' && (L > 3.2 || !!s.shops?.length);
+  const G = shops ? 3.95 : s.g ?? Math.min(3.5, h / n), top = h - (s.mansard ? 1.9 : 0.95), H = n > 1 ? (top - G) / (n - 1) : 0, bays = Math.max(1, L < 1.8 ? 0 : s.at?.length ?? s.bays ?? Math.round(L / 2.35)), ww = s.win ?? Math.min(1.12, (L / bays) * 0.52);
+  const axis = (i: number) => s.at?.[i] ?? ((i + 0.5) * L) / bays, xs = Array.from({ length: L < 1.8 ? 0 : bays }, (_, i) => axis(i) - ww / 2), foot = s.foot && { mat: s.foot.mat, wall: hex(s.foot.wall) }, low = foot ?? { mat: s.mat, wall };
   if (shops) {
     let list = s.shops ?? []; if (!list.length) { const k = Math.max(1, Math.round(L / 5.4)); list = Array.from({ length: k }, () => TRADES[trade++ % TRADES.length]); }
     const door = L > 5.5 ? 1.35 : 0, fixed = list.reduce((a, q) => a + (q.w ?? 0), 0), each = (L - door - fixed - 0.3 * (list.length + 1)) / Math.max(1, list.filter(q => !q.w).length); let x = 0;
-    const pier = (w: number) => { B.box(s.mat, f, x, 0, -0.4, x + w, G, 0.04, wall); x += w; };
-    const flats = () => { pier(0.12); const d = door - 0.24; B.box(s.mat, f, x, 2.75, -0.4, x + d, G, 0, wall); B.box('gloss', f, x, 0, -0.42, x + d, 2.75, -0.3, shade(fr, 0.8)); B.face('room', f, x + 0.2, 0.9, x + d - 0.2, 2.1, -0.29, GLASS, [0, 0, d - 0.4, 0, d - 0.4, 1.2, 0, 1.2], [d - 0.4, 1.2, seed++, 0]); B.box('light', f, x + d / 2 - 0.1, 2.5, -0.28, x + d / 2 + 0.1, 2.6, -0.16, [2, 1.6, 1]); x += d; pier(0.12); };
+    const pier = (w: number) => { B.box(low.mat, f, x, 0, -0.4, x + w, G, 0.04, low.wall); x += w; };
+    const flats = () => { pier(0.12); const d = door - 0.24; B.box(low.mat, f, x, 2.75, -0.4, x + d, G, 0, low.wall); B.box('gloss', f, x, 0, -0.42, x + d, 2.75, -0.3, shade(fr, 0.8)); B.face('room', f, x + 0.2, 0.9, x + d - 0.2, 2.1, -0.29, GLASS, [0, 0, d - 0.4, 0, d - 0.4, 1.2, 0, 1.2], [d - 0.4, 1.2, seed++, 0]); B.box('light', f, x + d / 2 - 0.1, 2.5, -0.28, x + d / 2 + 0.1, 2.6, -0.16, [2, 1.6, 1]); x += d; pier(0.12); };
     if (door && s.door === -1) flats();
     list.forEach((q, i) => {
       pier(0.3); const w = q.w ?? each; shopfront(B, S, f, x, x + w, G, q, R, s, wall); x += w;
@@ -158,20 +170,24 @@ export function facade(B: Batch, S: Signs, f: Frame, L: number, h: number, s: St
     });
     pier(L - x); B.box('trim', f, 0, G + 0.05, 0, L, G + 0.27, 0.1, trim);
   } else {
-    const wh = Math.min(1.75, G * 0.5), y = G * 0.36; wallWithHoles(B, s.mat, f, L, 0, G, xs.map(x => [x, y, x + ww, y + wh]), wall);
-    for (const x of xs) { windowAt(B, f, x, y, ww, wh, { wall, mat: s.mat, trim: heads, frame: fr, lintel: street, stone: s.stone }); if (street) for (let k = 0.06; k < ww; k += 0.13) B.tube('iron', at(f, x + k, y, -0.03), at(f, x + k, y + wh, -0.03), 0.008, 0.008, 4, hex('#1a1918')); }
+    const wh = Math.min(1.75, G * 0.5), y = G * 0.36; wallWithHoles(B, low.mat, f, L, 0, G, xs.map(x => [x, y, x + ww, y + wh]), low.wall);
+    for (const x of xs) { windowAt(B, f, x, y, ww, wh, { wall: low.wall, mat: low.mat, trim: heads, frame: fr, lintel: street, stone: s.stone }); if (street) for (let k = 0.06; k < ww; k += 0.13) B.tube('iron', at(f, x + k, y, -0.03), at(f, x + k, y + wh, -0.03), 0.008, 0.008, 4, hex('#1a1918')); }
     if (street) B.box('trim', f, 0, 0, 0, L, 0.55, 0.07, trim);
   }
   const ys: number[] = [];
   for (let i = 1; i < n; i++) {
-    const y0 = G + (i - 1) * H, wh = Math.min(1.85, H * 0.58), y = y0 + H * 0.24; ys.push(y - 0.32);
-    wallWithHoles(B, s.mat, f, L, y0, i === n - 1 ? (s.mansard ? h - 1.6 : h) : y0 + H, xs.map(x => [x, y, x + ww, y + wh]), wall);
-    for (const x of xs) windowAt(B, f, x, y, ww, wh, { wall, mat: s.mat, trim: heads, frame: fr, ac: R() < (s.ac ?? 0.13), lintel: street, arch: i >= n - (s.arch ?? 0), stone: s.stone });
+    const y0 = G + (i - 1) * H, wh = Math.min(1.85, H * 0.58), y = y0 + H * 0.24, top = street ? s.tops?.[i - 1] : undefined, oval = i % 2 === 1, holes = xs.map(x => [x, ww]); ys.push(y - 0.32); if (s.slot && !oval) { holes.push([s.slot - 0.26, 0.52]); holes.sort((a, b) => a[0] - b[0]); }
+    wallWithHoles(B, s.mat, f, L, y0, i === n - 1 ? (s.mansard ? h - 1.6 : h) : y0 + H, holes.map(([x, w]) => [x, y, x + w, y + wh]), wall);
+    for (const [x, w] of holes) windowAt(B, f, x, y, w, wh, { wall, mat: s.mat, trim: heads, frame: fr, ac: R() < (s.ac ?? 0.13) && w > 0.6, lintel: top ? top === 'plain' : street, arch: top ? top === 'round' : i >= n - (s.arch ?? 0), stone: s.stone, top: w > 0.6 ? top : undefined });
+    if (s.slot && oval) { const m = 14, q = (j: number, k: number, z: number) => at(f, s.slot! + Math.cos((j / m) * 2 * Math.PI) * 0.26 * k, y + wh * 0.5 + Math.sin((j / m) * 2 * Math.PI) * 0.46 * k, z); for (let j = 0; j < m; j++) { B.quad('darkGlass', q(0, 0, 0.02), q(j, 1, 0.02), q(j + 1, 1, 0.02), q(j + 1, 1, 0.02), GLASS); B.quad('trim', q(j, 1, 0.08), q(j, 1.5, 0.08), q(j + 1, 1.5, 0.08), q(j + 1, 1, 0.08), trim); } }
+    if (s.stripes === i && street) for (let v = y0 + 0.3; v < h - 0.8; v += 0.62) { let a = 0; for (const [x, w] of [...holes, [L, 0]]) { const cut = v + 0.2 > y - 0.15 && v < y + wh + 0.34, e = cut ? x - (w ? 0.16 : 0) : L; if (e > a) B.box('trim', f, a, v, 0, e, v + 0.2, 0.03, trim, false); if (!cut) break; a = x + w + 0.16; } }
+    if (s.belts?.includes(i) && street) { B.box('trim', f, 0, y0 - 0.02, 0, L, y0 + 0.12, 0.12, trim, false); B.box('trim', f, -0.04, y0 + 0.12, 0, L + 0.04, y0 + 0.21, 0.24, trim, false); for (let x = 0.08; x < L - 0.1; x += 0.36) B.box('trim', f, x, y0 - 0.16, 0, x + 0.15, y0 - 0.02, 0.13, shade(trim, 0.92), false); }
     if (s.courses && street) B.box('trim', f, 0, y0 + 0.02, 0, L, y0 + 0.17, 0.07, trim, false);
   }
   if (n === 1) B.face(s.mat, f, 0, G, L, h, 0, wall);
-  if (s.escape && street && ys.length > 1) for (const [a, b] of (typeof s.escape[0] === 'number' ? [s.escape] : s.escape) as [number, number][]) fireEscape(B, f, Math.max(0.1, ((a + 0.5) * L) / bays - ww), Math.min(L - 0.1, ((b + 0.5) * L) / bays + ww), ys, s.shops?.some(q => q.panel) ? 0.4 : 1.9, s.escCol);
-  if (s.stone && street) for (let y = G + 0.4, i = 0; y < h - 1; y += 0.36, i++) for (const e of [0, 1]) { const w = i % 2 ? 0.3 : 0.48; B.box('trim', f, e ? L - w : 0, y, 0, e ? L : w, y + 0.34, 0.05, trim, false); }
+  if (foot && street) B.box(foot.mat, f, 0, G, 0, L, G + s.foot!.h, 0.05, foot.wall, false);
+  if (s.escape && street && ys.length > 1) for (const [a, b] of (typeof s.escape[0] === 'number' ? [s.escape] : s.escape) as [number, number][]) fireEscape(B, f, Math.max(0.1, axis(a) - ww), Math.min(L - 0.1, axis(b) + ww), ys, s.shops?.some(q => q.panel) ? 0.4 : 1.9, s.escCol);
+  if ((s.stone || s.quoins) && street) for (let y = G + 0.4, i = 0; y < h - 1; y += 0.36, i++) for (const e of [0, 1]) { if (!s.stone && !s.quoins!.includes('LR'[e])) continue; const w = i % 2 ? 0.3 : 0.48; B.box('trim', f, e ? L - w : 0, y, 0, e ? L : w, y + 0.34, 0.05, trim, false); }
   if (s.parapet && street) B.box('plaster', f, 0, h - 0.62, 0, L, h, 0.05, hex(s.parapet), false);
   if (street && s.cornice) cornice(B, f, L, h, hex(s.cornice));
   else if (!s.mansard) B.box('trim', f, -0.03, h, -0.3, L + 0.03, h + 0.12, 0.06, trim);

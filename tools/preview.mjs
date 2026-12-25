@@ -142,16 +142,17 @@ if (!a.mobile) {
 
   // opening a street link settles (it once rewrote its own address forever); the heavy scene itself is stubbed out
   const p2 = await b.newPage({ ...common, viewport: { width: 900, height: 600 } }); p2.on('pageerror', e => errs.push('PAGEERROR ' + e));
-  await p2.route(/(assets\/street-[^/]*\.js|street\/street\.ts)/, r => r.fulfill({ contentType: 'text/javascript', body: 'export async function createStreet(h,o){o.onReady();return{go(){},destroy(){}}}' }));
+  await p2.route(/(assets\/street-[^/]*\.js|street\/street\.ts)/, r => r.fulfill({ contentType: 'text/javascript', body: 'export async function createStreet(h,id,o){h.dataset.shop=id;o.onReady();return{destroy(){}}}' }));
   // the page reports for itself, because a looping one answers nothing: 50 address changes, or 2 s open without them
   await p2.addInitScript(() => {
     let n = 0, open = 0; addEventListener('hashchange', () => { if (++n === 50) console.log('street: loops'); });
     setInterval(() => { if (document.querySelector('.street.ready') && ++open === 10) console.log('street: settled'); }, 200);
   });
   const said = p2.waitForEvent('console', { predicate: m => m.text().startsWith('street: '), timeout: 60000 }).then(m => m.text(), () => 'street: never opened');
-  await p2.goto(url + '#joes/street');
-  if ((await said) !== 'street: settled') errs.push(`FAIL: #joes/street, ${await said}`);
+  await p2.goto(url + '#joes/inside');
+  if ((await said) !== 'street: settled') errs.push(`FAIL: #joes/inside, ${await said}`);
   else { // the city waits until you leave the street, then builds
+    await p2.evaluate(() => { location.hash = 'johns/inside'; }); await p2.waitForSelector('.street.ready [data-shop=johns]', { timeout: 15000 }).catch(() => errs.push('FAIL: a link from one shop to another kept the first one open'));
     if (!(await p2.$('.pin3'))) { await p2.click('.streetback'); await p2.waitForSelector('#map.ready', { timeout: 180000 }).catch(() => errs.push('FAIL: leaving the street did not bring the map')); }
     else errs.push('FAIL: a street link also built the city');
     await p2.close(); // closing a looping page can hang; b.close() ends it

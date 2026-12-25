@@ -8,13 +8,13 @@ import { city, inside, lots, type Lot, type Pt, type Style } from './buildings';
 import { car, type CarKind } from './cars';
 import { joesShop } from './shop';
 import type { Signs } from './signs';
+import type { Room } from './street';
 import type { TreeAt } from './trees';
 
-/** The two places you look from (y is eye height), what you face there, and the way between them through the open door. */
-export const SPOTS = { street: { at: [-4, 1.68, 10.4], look: [-0.1, 2.7, 1] }, shop: { at: [-0.4, 1.83, -1.5], look: [-0.4, 1.75, -5] } } satisfies Record<string, { at: V3; look: V3 }>;
-export const PATH: V3[] = [SPOTS.street.at as V3, [-1.05, 1.83, 3.4], [-1.05, 1.83, 0.4], SPOTS.shop.at as V3];
-/** Joe's front in the plane z = 1: x0, y0, x1, y1. A tap on it goes in, or back out from inside. */
-export const FRONT = [-2.65, 0.1, 2.95, 4.5] as const;
+export const joes: Room = {
+  spot: { at: [-0.4, 1.83, -1.5], look: [-0.4, 1.75, -5] }, sun: [-8, 14], street: [-5, 4, 11.5], room: [-0.2, 1.75, -1.6], avenue: true, // facing the counter
+  build(B, S, root) { const trees = buildJoes(B, S, root); treePits(B, trees); return trees; },
+};
 
 const beds: Pt[][] = [
   [[-29, 18.6], [-19.6, 18.6], [-19.6, 22.6], [-29, 22.6]], [[-16, 18.6], [-4.6, 18.6], [-6.6, 22.6], [-16, 22.6]],
@@ -23,7 +23,7 @@ const beds: Pt[][] = [
 ];
 const inPoly = (p: Pt[], x: number, z: number) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [d, e] = p[j]; if (b > z !== e > z && x < ((d - a) * (z - b)) / (e - b) + a) c = !c; } return c; };
 
-export function buildJoes(B: Batch, S: Signs, root: THREE.Object3D) {
+function buildJoes(B: Batch, S: Signs, root: THREE.Object3D) {
   const R = rng(2026), all = lots(data.buildings as [number[], number, number][]);
   ground(B, S, R);
   /** Lettering in several faces, measured so it stays centred on cx (and spaced) whatever font has loaded. */
@@ -273,5 +273,5 @@ function trees(): TreeAt[] {
   return out;
 }
 /** Earth and a low iron guard round the sidewalk trees, bare earth round the ones across the avenue. */
-export const treePits = (B: Batch, t: TreeAt[]) => { for (const a of t) { if (a.far || a.form === 3 || beds.some(b => inPoly(b, a.x, a.z))) continue; const near = a.z < 7 && a.z > 4 && a.x > -34 && a.x < 13, f = near ? frame(a.x, a.z, 0, KERB) : { ...AV, x: a.x, y: KERB, z: a.z }, q = [[-0.75, -0.65], [0.75, -0.65], [0.75, 0.65], [-0.75, 0.65]].map(([u, v]) => { const p = at(f, u, 0, v); return [p[0], p[2]] as Pt; }); B.poly('soil', q, KERB + 0.013, [1, 1, 1]);
+const treePits = (B: Batch, t: TreeAt[]) => { for (const a of t) { if (a.far || a.form === 3 || beds.some(b => inPoly(b, a.x, a.z))) continue; const near = a.z < 7 && a.z > 4 && a.x > -34 && a.x < 13, f = near ? frame(a.x, a.z, 0, KERB) : { ...AV, x: a.x, y: KERB, z: a.z }, q = [[-0.75, -0.65], [0.75, -0.65], [0.75, 0.65], [-0.75, 0.65]].map(([u, v]) => { const p = at(f, u, 0, v); return [p[0], p[2]] as Pt; }); B.poly('soil', q, KERB + 0.013, [1, 1, 1]);
   if (near) { const c = hex('#1b1c1d'); for (const [x0, z0, x1, z1] of [[-0.78, -0.68, 0.78, -0.65], [-0.78, 0.65, -0.3, 0.68], [0.3, 0.65, 0.78, 0.68], [-0.78, -0.68, -0.75, 0.68], [0.75, -0.68, 0.78, 0.68]]) for (const y of [0.1, 0.42]) B.box('iron', f, x0, y, z0, x1, y + 0.025, z1, c); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) B.tube('iron', at(f, s * 0.765, 0, -0.66 + i * 0.166), at(f, s * 0.765, 0.46, -0.66 + i * 0.166), 0.008, 0.008, 4, c); for (let i = 0; i < 9; i++) B.tube('iron', at(f, -0.76 + i * 0.19, 0, -0.665), at(f, -0.76 + i * 0.19, 0.46, -0.665), 0.008, 0.008, 4, c); } } };

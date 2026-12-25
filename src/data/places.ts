@@ -31,7 +31,7 @@ export const PLACES: Place[] = [
   { id: 'mamas', hood: 'village', name: "Mama's Too", address: '325 Bleecker St, New York, NY 10014', rating: null, review: '', photos: [null, null] },
   { id: 'johns', hood: 'village', name: "John's of Bleecker Street", address: '278 Bleecker St, New York, NY 10014', rating: null, review: '', photos: [null, null] },
   { id: 'joes', hood: 'village', name: "Joe's Pizza", address: '7 Carmine St, New York, NY 10014', rating: null, review: '', photos: [null, null] },
-  { id: 'upside', hood: 'fidi', name: 'Upside Pizza', address: '65 Wall St, New York, NY 10005', rating: null, review: '', photos: [null, null] },
+  { id: 'upside', hood: 'fidi', name: 'Upside Pizza', address: '63 Wall St, New York, NY 10005', rating: null, review: '', photos: [null, null] },
   { id: 'ignazios', hood: 'dumbo', name: "Ignazio's Pizza", address: '4 Water St, Brooklyn, NY 11201', rating: null, review: '', photos: [null, null] },
   { id: 'grimaldis', hood: 'dumbo', name: "Grimaldi's Pizzeria", address: '1 Front St, Brooklyn, NY 11201', rating: null, review: '', photos: [null, null] },
   { id: 'difara', hood: 'midwood', name: 'Di Fara Pizza', address: '1424 Avenue J, Brooklyn, NY 11230', rating: null, review: '', photos: [null, null] },

@@ -1,25 +1,37 @@
-/* The street scene's engine: loads the block, lights it, then lets you look around from across the street and from inside the shop. */
+/* Inside a pizzeria: loads the shop and the block outside its window, lights them, then lets you look around from one spot. */
 import * as THREE from 'three';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { Batch, TILE, loadMaterials, frame, rng } from './kit';
+import { Batch, TILE, loadMaterials, frame, rng, type V3 } from './kit';
 import { Signs } from './signs';
 import { car } from './cars';
-import { plantTrees, wind } from './trees';
-import { buildJoes, treePits, FRONT, PATH, SPOTS } from './joes';
+import { plantTrees, wind, type TreeAt } from './trees';
 
-export interface StreetHandle { destroy(): void; go(inside: boolean): void }
+export interface StreetHandle { destroy(): void }
+/** A pizzeria from inside, with its street. Metres: x along the shopfront, z out of it, y up. */
+export interface Room {
+  /** Where you stand (y is eye height) and what you face there. */
+  spot: { at: V3; look: V3 };
+  /** Middle of the ground that gets shadows, and where the reflections of the street and of the shop are taken. */
+  sun: [x: number, z: number]; street: V3; room: V3;
+  /** Traffic on Sixth Avenue, which only Joe's looks out on. */
+  avenue?: boolean;
+  /** Fills B and S and returns the street's trees. */
+  build(B: Batch, S: Signs, root: THREE.Object3D): TreeAt[];
+}
+/** One per id in STREETS (store.ts), each downloaded only when opened. */
+const ROOMS: Record<string, () => Promise<Room>> = { joes: () => import('./joes').then(m => m.joes), johns: () => import('./johns').then(m => m.johns), bennys: () => import('./bennys').then(m => m.bennys), basiles: () => import('./basiles').then(m => m.basiles), panello: () => import('./panello').then(m => m.panello), grimaldis: () => import('./grimaldis').then(m => m.grimaldis), ignazios: () => import('./ignazios').then(m => m.ignazios), difara: () => import('./difara').then(m => m.difara), pops: () => import('./pops').then(m => m.pops), lazzaras: () => import('./lazzaras').then(m => m.lazzaras), lindustrie: () => import('./lindustrie').then(m => m.lindustrie), mamas: () => import('./mamas').then(m => m.mamas), upside: () => import('./upside').then(m => m.upside) };
 /** Sun: elevation from the sky picture, on the south-south-west so it rakes across the shopfronts. */
 const SUN = new THREE.Vector3(-0.687 * 0.67, 0.742, 0.727 * 0.67).normalize(), SKY_SUN = 0.597, SKY_RANGE = 4;
 
-export async function createStreet(host: HTMLElement, o: { base: string; still: boolean; onProgress(k: number): void; onReady(): void; onInside(inside: boolean): void; aside(): number; signal: AbortSignal }): Promise<StreetHandle | null> {
+export async function createStreet(host: HTMLElement, id: string, o: { base: string; still: boolean; onProgress(k: number): void; onReady(): void; aside(): number; signal: AbortSignal }): Promise<StreetHandle | null> {
   const phone = innerWidth < 760, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   const quit = () => { renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); return null; };
-  const lib = await Promise.all([loadMaterials(o.base, k => o.onProgress(k * 0.6)), new RGBELoader().loadAsync(o.base + 'street/sky.hdr'), ...["700 20px 'DM Sans'", '700 20px Fraunces'].map(f => Promise.race([document.fonts.load(f).catch(() => 0), new Promise(r => setTimeout(r, 3000))]))]).catch(e => { quit(); throw e; });
+  const lib = await Promise.all([ROOMS[id](), loadMaterials(o.base, k => o.onProgress(k * 0.6)), new RGBELoader().loadAsync(o.base + 'street/sky.hdr'), ...["700 20px 'DM Sans'", '700 20px Fraunces'].map(f => Promise.race([document.fonts.load(f).catch(() => 0), new Promise(r => setTimeout(r, 3000))]))]).catch(e => { quit(); throw e; });
   if (o.signal.aborted) return quit();
-  const [{ M, sky }, hdr] = lib, tick = () => new Promise(r => setTimeout(r)); await tick();
+  const [shop, { M, sky }, hdr] = lib, tick = () => new Promise(r => setTimeout(r)); await tick();
 
   const scene = new THREE.Scene(), stat = new THREE.Group(); scene.add(stat);
   scene.fog = new THREE.FogExp2('#b9cbdc', 0.0019);
@@ -32,7 +44,7 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
       vec3 c=textureLod(t,uv,0.).rgb*k;c=mix(c,vec3(.52,.62,.72),smoothstep(.10,-.02,n.y));float s=max(dot(n,sun),0.);c+=vec3(1.,.9,.7)*(pow(s,900.)*14.+pow(s,24.)*.18);gl_FragColor=vec4(c,1.);}`,
   })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 
-  const sun = new THREE.DirectionalLight('#ffe9cc', 4.3); sun.position.copy(SUN).multiplyScalar(160).add(new THREE.Vector3(-8, 0, 14)); sun.target.position.set(-8, 0, 14); sun.castShadow = true;
+  const sun = new THREE.DirectionalLight('#ffe9cc', 4.3); sun.position.copy(SUN).multiplyScalar(160).add(new THREE.Vector3(shop.sun[0], 0, shop.sun[1])); sun.target.position.set(shop.sun[0], 0, shop.sun[1]); sun.castShadow = true;
   sun.shadow.mapSize.setScalar(phone ? 2048 : 4096); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 55, bottom: -55, near: 20, far: 300 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
 
@@ -47,12 +59,12 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
   };
   M.water = new THREE.MeshStandardMaterial({ color: '#20302e', roughness: 0.06, metalness: 0.1 }); M.spray = new THREE.MeshStandardMaterial({ color: '#e9f3f7', transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false });
   for (const k of ['decal', 'paintLine', 'water', 'spray', 'sign', 'signLit']) M[k].userData.noCast = true;
-  const B = new Batch(TILE), trees = buildJoes(B, S, stat); treePits(B, trees); o.onProgress(0.7); await tick(); if (o.signal.aborted) return quit();
+  const B = new Batch(TILE), trees = shop.build(B, S, stat); o.onProgress(0.7); await tick(); if (o.signal.aborted) return quit();
   B.build(M, stat); o.onProgress(0.8); await tick();
   plantTrees(phone ? trees.map(t => ({ ...t, far: t.far || Math.hypot(t.x, t.z - 6) > 26 })) : trees, M, stat);
-  // Sixth Avenue traffic, heading uptown
+  // heading uptown
   const R = rng(7), dir = new THREE.Vector3(0.731, 0, -0.683), traffic: { o: THREE.Group; t: number; v: number; lane: number }[] = [];
-  (['taxi', 'suv', 'sedan', 'taxi', 'van', 'sedan'] as const).forEach((k, i) => {
+  if (shop.avenue) (['taxi', 'suv', 'sedan', 'taxi', 'van', 'sedan'] as const).forEach((k, i) => {
     const b = new Batch(TILE), g = new THREE.Group(); car(b, S, frame(0, 0, Math.atan2(0.683, 0.731)), k, k === 'taxi' ? '#eaa914' : ['#e8e6df', '#2c3440', '#6e2222', '#c8c8c4', '#e9e9e6', '#39434e'][i]); b.build(M, g); scene.add(g); g.traverse(m => (m.castShadow = false));
     traffic.push({ o: g, t: i * 34 + R() * 12, v: 7.5 + R() * 2, lane: [-0.1, 3.6, 7.3][i % 3] });
   });
@@ -64,8 +76,8 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
   pre.add(d2); const skyEnv = pm.fromScene(pre).texture; for (const m of Object.values(M)) m.envMapIntensity = 1.25; scene.environment = skyEnv;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   const probe = (x: number, y: number, z: number, size: number) => { const rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }), c = new THREE.CubeCamera(0.2, 1000, rt); c.position.set(x, y, z); scene.add(c); c.updateMatrixWorld(true); c.update(renderer, scene); scene.remove(c); const e = pm.fromCubemap(rt.texture).texture; rt.dispose(); return e; };
-  const street1 = probe(-5, 4, 11.5, 256); for (const k of ['room', 'glass', 'carGlass', 'darkGlass', 'paint', 'water', 'gloss', 'steel']) { M[k].envMap = street1; M[k].envMapIntensity = 1.15; }
-  const shopEnv = probe(-0.2, 1.75, -1.6, 128); stat.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData.inside) { m.envMap = shopEnv; m.envMapIntensity = 1; } }); // Joe's is lit by its own room, not the sky
+  const street1 = probe(...shop.street, 256); for (const k of ['room', 'glass', 'carGlass', 'darkGlass', 'paint', 'water', 'gloss', 'steel']) { M[k].envMap = street1; M[k].envMapIntensity = 1.15; }
+  const shopEnv = probe(...shop.room, 128); stat.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData.inside) { m.envMap = shopEnv; m.envMapIntensity = 1; } }); // the shop is lit by its own room, not the sky
   renderer.shadowMap.autoUpdate = false;
 
   /* ---------- picture ---------- */
@@ -89,28 +101,18 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
     bloom.render(renderer, rt2, src, 0, false); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; renderer.setRenderTarget(null); out.render(renderer, rt, src, 0, false);
   };
 
-  /* ---------- looking around, and stepping in and out ---------- */
-  const el = renderer.domElement, keys = new Set<string>(), path = new THREE.CatmullRomCurve3(PATH.map(p => new THREE.Vector3(...p)));
-  const aim = ({ at, look }: { at: readonly number[]; look: readonly number[] }) => { const x = look[0] - at[0], y = look[1] - at[1], z = look[2] - at[2]; return [Math.atan2(-x, -z), Math.atan2(y, Math.hypot(x, z))]; };
-  let inside = false, trip: { t: number; yaw: number; pitch: number } | null = null, [yaw, pitch] = aim(SPOTS.street), tyaw = yaw, tpitch = pitch;
-  cam.position.copy(path.points[0]);
-  const go = (to: boolean) => {
-    if (trip || to === inside) return;
-    inside = to; drag = null; [tyaw, tpitch] = aim(to ? SPOTS.shop : SPOTS.street);
-    trip = { t: 0, yaw: tyaw + Math.atan2(Math.sin(yaw - tyaw), Math.cos(yaw - tyaw)), pitch }; o.onInside(to); // turns the short way round
-  };
-  const ray = new THREE.Raycaster(), onFront = (e: PointerEvent) => {
-    ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), cam); const { origin: a, direction: d } = ray.ray, t = (1 - a.z) / d.z, x = a.x + d.x * t, y = a.y + d.y * t;
-    return t > 0 && x > FRONT[0] && x < FRONT[2] && y > FRONT[1] && y < FRONT[3];
-  };
-  let drag: { x: number; y: number; m: number; id: number } | null = null, last = performance.now(), slow = 0, n = 0;
+  /* ---------- looking around ---------- */
+  const el = renderer.domElement, keys = new Set<string>(), [dx0, dy0, dz0] = shop.spot.look.map((v, i) => v - shop.spot.at[i]);
+  let yaw = Math.atan2(-dx0, -dz0), pitch = Math.atan2(dy0, Math.hypot(dx0, dz0)), tyaw = yaw, tpitch = pitch;
+  cam.position.set(...shop.spot.at);
+  let drag: { x: number; y: number; id: number } | null = null, last = performance.now(), slow = 0, n = 0;
   const tilt = (d: number) => { tpitch = Math.max(-1.1, Math.min(1.25, tpitch + d)); };
-  const down = (e: PointerEvent) => { if (drag || trip) return; drag = { x: e.clientX, y: e.clientY, m: 0, id: e.pointerId }; el.setPointerCapture(e.pointerId); };
+  const down = (e: PointerEvent) => { if (drag) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; el.setPointerCapture(e.pointerId); };
   const move = (e: PointerEvent) => {
-    if (!drag) { el.style.cursor = !trip && onFront(e) ? 'pointer' : ''; return; } if (e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.m += Math.abs(dx) + Math.abs(dy); const k = 0.0032 * (e.pointerType === 'touch' ? 1.5 : 1); tyaw += dx * k; tilt(dy * k);
+    if (e.pointerId !== drag?.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const k = 0.0032 * (e.pointerType === 'touch' ? 1.5 : 1); tyaw += dx * k; tilt(dy * k);
   };
-  const up = (e: PointerEvent) => { if (!drag || e.pointerId !== drag.id) return; const tap = drag.m < 6; drag = null; if (tap && e.type !== 'pointercancel' && onFront(e)) go(!inside); };
+  const up = (e: PointerEvent) => { if (e.pointerId === drag?.id) drag = null; };
   const kd = (e: KeyboardEvent) => { if (e.code.startsWith('Arrow') && !e.metaKey && !e.ctrlKey && !e.altKey) { keys.add(e.code); e.preventDefault(); e.stopPropagation(); } }, ku = (e: KeyboardEvent) => { keys.delete(e.code); }, blur = () => keys.clear();
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   addEventListener('keydown', kd, true); addEventListener('keyup', ku); addEventListener('blur', blur); addEventListener('resize', size);
@@ -122,13 +124,8 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
     const dt = Math.min(0.05, (now - last) / 1000), raw = now - last; last = now; if (o.aside() !== aside) { aside = o.aside(); size(); }
     wind.value = o.still ? 0 : now / 1000;
     if (!o.still) for (const t of traffic) { t.t = (t.t + t.v * dt) % 210; const x = -37 + dir.x * (t.t - 40), z = 76 + dir.z * (t.t - 40); t.o.position.set(x + 0.683 * t.lane, 0, z + 0.731 * t.lane); }
-    if (trip) { // through the door
-      trip.t = o.still ? 1 : Math.min(1, trip.t + dt / 2.4); const e = trip.t * trip.t * (3 - 2 * trip.t);
-      path.getPointAt(inside ? e : 1 - e, cam.position); yaw = trip.yaw + (tyaw - trip.yaw) * e; pitch = trip.pitch + (tpitch - trip.pitch) * e; if (trip.t === 1) trip = null;
-    } else {
-      const k = 1.7 * dt, on = (c: string) => +keys.has('Arrow' + c); tyaw += (on('Left') - on('Right')) * k; tilt((on('Up') - on('Down')) * k);
-      const g = 1 - Math.exp(-dt * 16); yaw += (tyaw - yaw) * g; pitch += (tpitch - pitch) * g;
-    }
+    const k = 1.7 * dt, on = (c: string) => +keys.has('Arrow' + c); tyaw += (on('Left') - on('Right')) * k; tilt((on('Up') - on('Down')) * k);
+    const g = 1 - Math.exp(-dt * 16); yaw += (tyaw - yaw) * g; pitch += (tpitch - pitch) * g;
     cam.rotation.set(pitch, yaw, 0);
     dome.position.copy(cam.position); draw(); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
     if (n++ > 30) { slow = slow * 0.97 + raw * 0.03; if (slow > 21 && dpr > 1.25) { dpr = Math.max(1.25, dpr - 0.25); slow = 12; n = 0; size(); } } // shed pixels on a slow GPU
@@ -141,7 +138,6 @@ export async function createStreet(host: HTMLElement, o: { base: string; still: 
   if (location.search.includes('debug')) (window as never as Record<string, unknown>).__street = { shot(x: number, z: number, y: number, p: number, h = z < 6.7 ? 1.83 : 1.68) {
     renderer.setAnimationLoop(null); cam.position.set(x, h, z); cam.rotation.set(p, y, 0); cam.updateMatrixWorld(); dome.position.copy(cam.position); draw(); return el.toDataURL('image/jpeg', 0.92); } };
   return {
-    go,
     destroy() {
       renderer.setAnimationLoop(null); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); removeEventListener('blur', blur); removeEventListener('resize', size);
       scene.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); for (const m of Object.values(M)) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); } rt.dispose(); rt2.dispose(); bloom.dispose(); pm.dispose(); quit();

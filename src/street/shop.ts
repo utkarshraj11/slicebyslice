@@ -10,7 +10,7 @@ const H = 2.83, D = -8.5, Z0 = -0.3, COUNTER = -4.6; // ceiling, back wall, shop
 const black = hex('#1d1c1d'), steel = hex('#b9bbbd'), white = hex('#f1efe9'), green = hex('#2b5546'), cream = hex('#efebe2');
 
 /** The shop's own materials; street.ts lights everything marked `inside` from a capture of the room instead of the sky. */
-function wares(art: THREE.Texture) {
+export function wares(art: THREE.Texture) {
   const std = (roughness: number, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, envMapIntensity: 0.2, ...o }); m.userData = { inside: true }; return m; };
   const M = {
     wall: std(0.85), tile: std(0.18), floor: std(0.45), tin: std(0.5), marble: std(0.12), matte: std(0.75), gloss: std(0.25), food: std(0.42, { map: art }), art: std(0.3, { map: art }),
@@ -37,12 +37,46 @@ function wares(art: THREE.Texture) {
   return M;
 }
 
+/** What pizzerias have in common: frames, shakers, plates, pies, boxes, chairs, tables, lamps. Placed in the shop's frame g, pictures drawn on P. */
+export function fittings(I: Batch, P: Signs, g: Frame, R: () => number) {
+  let pies: Uv[] | undefined;
+  /** The pictures of the pies: cheese, pepperoni, fresh mozzarella, a Sicilian tray. */
+  const bake = () => (pies ??= [0, 1, 2, 3].map(k => P.draw(k === 3 ? 340 : 380, 380 - (k === 3 ? 120 : 0), c => pizza(c, k))));
+  const lathe = (m: string, x: number, y: number, z: number, prof: [number, number][], n: number, c: Col, b = I) => { const p = at(g, x, y, z); b.lathe(m, p[0], p[1], p[2], prof, n, c); };
+  const bar = (m: string, a: V3, b: V3, r: number, c: Col, n = 6) => I.tube(m, at(g, ...a), at(g, ...b), r, r, n, c);
+  const pic = (s: Frame, x: number, y: number, pw: number, ph: number, uv: Uv, wood: Col, mat = 0.02) => { I.box('gloss', s, x, y, 0, x + pw, y + ph, 0.025, wood); I.face('matte', s, x + 0.014, y + 0.014, x + pw - 0.014, y + ph - 0.014, 0.0255, hex('#e9e5da')); P.face(I, s, x + 0.014 + mat, y + 0.014 + mat, x + pw - 0.014 - mat, y + ph - 0.014 - mat, 0.0262, uv, 'art', 0.95); };
+  const jar = (x: number, y: number, zz: number, c: string, h = 0.13) => { lathe('gloss', x, y, zz, [[0.032, 0], [0.034, 0.01], [0.034, h * 0.72]], 12, hex(c)); lathe('gloss', x, y + h * 0.72, zz, [[0.033, 0], [0.03, h * 0.12], [0.036, h * 0.12], [0.036, h * 0.3], [0, h * 0.32]], 12, hex('#b3231d')); };
+  const shakers = (x: number, y: number, zz: number, along = 0) => ['#d9c98f', '#8f3a1c', '#5d6a38'].forEach((c, i) => jar(x + (along ? i * 0.085 : (i % 2) * 0.06), y, zz + (along ? (i % 2) * 0.02 : i * 0.085), c, 0.15 - i * 0.012));
+  const napkins = (x: number, y: number, zz: number, turn: number) => { const n = sub(g, x, y, zz, turn); I.box('steel', n, -0.06, 0, -0.09, 0.06, 0.17, 0.09, hex('#77787a')); I.face('matte', n, -0.04, 0.025, 0.04, 0.145, 0.0905, hex('#f0ece2')); };
+  const plate = (x: number, y: number, zz: number, slice = false) => { lathe('matte', x, y, zz, [[0.075, 0], [0.117, 0.014], [0.115, 0.016], [0.075, 0.004], [0, 0.004]], 20, hex('#e9e6de')); if (slice) pie(x, y + 0.008, zz - 0.115, 0.215, pies![0], 1.18, 1.96); };
+  /** A baked pie as a lumpy round sheet; a0..a1 is how much of it is left. */
+  function pie(x: number, y: number, zz: number, r: number, uv: Uv, a0 = 0, a1 = Math.PI * 2) {
+    const NA = Math.max(5, Math.round((a1 - a0) * 8)), rings = [0.012, 0.2, 0.4, 0.6, 0.78, 0.87, 0.92, 0.97, 1, 0.985], hh = [0.009, 0.01, 0.009, 0.01, 0.009, 0.012, 0.021, 0.02, 0.011, 0], rows: V3[][] = [], q: number[] = [];
+    rings.forEach((k, i) => { const row: V3[] = []; for (let j = 0; j <= NA; j++) { const a = a0 + ((a1 - a0) * j) / NA, n = Math.sin(a * 5 + r * 90) * 0.5 + Math.sin(a * 11 + i * 1.7) * 0.5, e = r * k * (i > 5 ? 1 + n * 0.012 : 1); row.push(at(g, x + Math.cos(a) * e, y + hh[i] + (i && i < 9 ? n * 0.0025 : 0), zz + Math.sin(a) * e)); const t = Math.min(0.995, k) * 0.5; q.push(uv[0] + (uv[2] - uv[0]) * (0.5 + Math.cos(a) * t), uv[1] + (uv[3] - uv[1]) * (0.5 + Math.sin(a) * t)); } rows.push(row); });
+    I.grid('food', rows, [1, 1, 1], true); const u = I.buf('food').u; u.splice(u.length - q.length, q.length, ...q);
+  }
+  const tray = (x: number, y: number, zz: number, r = 0.25) => lathe('steel', x, y, zz, [[r - 0.012, 0], [r + 0.004, 0.012], [r, 0.014], [r - 0.02, 0.003], [0, 0.003]], 28, hex('#8e9092'));
+  const stack = (x: number, y: number, zz: number, n: number, r = 0.115) => { for (let i = 0; i < n; i++) lathe('matte', x + (R() - 0.5) * 0.006, y + i * 0.007, zz, [[r * 0.7, 0], [r, 0.011]], 18, i % 2 ? hex('#d8d4ca') : hex('#efece4')); lathe('matte', x, y, zz, [[r * 0.94, 0], [r * 0.94, n * 0.007 + 0.006]], 18, hex('#bdb8ac')); lathe('matte', x, y + n * 0.007 + 0.004, zz, [[r, 0.003], [r * 0.7, -0.008], [0, -0.008]], 18, hex('#efece4')); };
+  const boxes = (x: number, y: number, zz: number, n: number, turn = 0, s = 0.46) => { for (let i = 0; i < n; i++) { const b = sub(g, x + (R() - 0.5) * 0.018, y + i * 0.047, zz + (R() - 0.5) * 0.018, turn + (R() - 0.5) * 0.06), h = s / 2; I.box('kraft', b, -h, 0.002, -h, h, 0.045, h, shade(hex('#d8d2c4'), 0.9 + R() * 0.14)); if (i % 3 === 0) I.box('kraft', b, -h - 0.001, 0.02, -h - 0.001, h + 0.001, 0.027, h + 0.001, hex('#b04a3c')); } };
+  /** A flat board with round corners, centred on f. */
+  const slab = (f: Frame, hw: number, hd: number, r: number, y0: number, y1: number, c: Col, edge: Col) => { const top: [number, number][] = [];
+    for (const [u, v, a] of [[hw - r, r - hd, -Math.PI / 2], [hw - r, hd - r, 0], [r - hw, hd - r, Math.PI / 2], [r - hw, r - hd, Math.PI]]) for (let k = 0; k <= 5; k++) { const t = a + (k / 5) * (Math.PI / 2); top.push([u + Math.cos(t) * r, v + Math.sin(t) * r]); }
+    I.poly('gloss', top.map(([u, v]) => { const p = at(f, u, 0, v); return [p[0], p[2]] as const; }), f.y + y1, c); top.forEach(([x, z], k) => { const [u, v] = top[(k + 1) % top.length]; I.quad('gloss', at(f, u, y0, v), at(f, x, y0, z), at(f, x, y1, z), at(f, u, y1, v), edge); }); };
+  /** A black ladder-back chair with a wooden seat; its back is on the -z side before the turn. */
+  const chair = (x: number, z: number, turn: number) => { const f = sub(g, x, 0, z, turn), iron = hex('#1a1819'), T4 = (a: V3, b: V3, r: number) => I.tube('gloss', at(f, ...a), at(f, ...b), r, r, 6, iron);
+    for (const s of [-1, 1]) { T4([s * 0.18, 0, 0.19], [s * 0.17, 0.44, 0.17], 0.016); T4([s * 0.18, 0, -0.24], [s * 0.18, 0.46, -0.18], 0.017); T4([s * 0.18, 0.46, -0.18], [s * 0.175, 0.97, -0.27], 0.017); T4([s * 0.18, 0.16, 0.18], [s * 0.18, 0.16, -0.22], 0.009); }
+    for (let i = 0; i < 4; i++) { const y = 0.56 + i * 0.115, z0 = -0.2 - i * 0.02; I.box('gloss', f, -0.175, y, z0 - 0.012, 0.175, y + 0.055, z0 + 0.008, iron); } slab(f, 0.205, 0.2, 0.06, 0.44, 0.475, hex('#7a4522'), hex('#4a2814')); };
+  const BULB: Col[] = [[4.5, 0.25, 0.18], [0.3, 0.7, 5], [0.2, 3.2, 0.6], [4.6, 3, 0.35], [3.6, 3.2, 2.6]], string = (B: Batch, s: Frame, a: number, b: number, y: number, out: number) => { let p: V3 | null = null; const n = Math.round((b - a) / 0.11); for (let i = 0; i <= n; i++) { const q = at(s, a + ((b - a) * i) / n, y - Math.abs(Math.sin((i / n) * Math.PI * Math.round((b - a) / 0.8))) * 0.06, out); if (p) I.tube('matte', p, q, 0.0035, 0.0035, 4, hex('#1f3324')); if (i % 2) B.lathe('light', q[0], q[1] - 0.05, q[2], [[0, 0], [0.014, 0.014], [0.016, 0.03], [0.007, 0.046]], 7, BULB[((i - 1) / 2) % 5]); p = q; } };
+  /** A white glass globe on a stem from the ceiling at h. The lamps go into the street's batch B: its `light` glows. */
+  const globe = (B: Batch, x: number, y: number, z: number, h: number) => { bar('matte', [x, h, z], [x, y + 0.14, z], 0.008, hex('#1a1819')); const p = at(g, x, y, z), n = 9; B.lathe('light', p[0], p[1], p[2], Array.from({ length: n + 1 }, (_, i) => { const t = -Math.PI / 2 + (Math.PI * i) / n; return [Math.cos(t) * 0.145, Math.sin(t) * 0.145] as [number, number]; }), 20, [2.9, 2.35, 1.5]); };
+  return { bake, lathe, bar, pic, jar, shakers, napkins, plate, pie, tray, stack, boxes, slab, chair, string, globe };
+}
+
 export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.Object3D) {
   const P = new Signs(), I = new Batch({}), R = rng(75), g = sub(f, 0, KERB + 0.02, 0);
   /** Frames on the walls: x runs into the room on the left wall and toward the street on the right one, z out of the wall. */
   const left = sub(g, 0.008, 0, 0, Math.PI / 2), right = sub(g, w - 0.008, 0, D, -Math.PI / 2), rx = (z: number) => z - D;
-  const lathe = (m: string, x: number, y: number, z: number, prof: [number, number][], n: number, c: Col, b = I) => { const p = at(g, x, y, z); b.lathe(m, p[0], p[1], p[2], prof, n, c); };
-  const bar = (m: string, a: V3, b: V3, r: number, c: Col, n = 6) => I.tube(m, at(g, ...a), at(g, ...b), r, r, n, c);
+  const { bake, lathe, bar, pic, shakers, napkins, plate, pie, tray, stack, boxes } = fittings(I, P, g, R);
 
   /* ---------- shell ---------- */
   I.quad('floor', at(g, 0, 0, Z0), at(g, w, 0, Z0), at(g, w, 0, D), at(g, 0, 0, D), hex('#5a3d31'));
@@ -58,7 +92,6 @@ export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.O
 
   /* ---------- pictures ---------- */
   const snaps = Array.from({ length: 30 }, (_, i) => P.draw(150, 112, c => snapshot(c, i))), tall = Array.from({ length: 12 }, (_, i) => P.draw(100, 132, c => snapshot(c, i + 40, 100, 132)));
-  const pic = (s: Frame, x: number, y: number, pw: number, ph: number, uv: Uv, wood: Col, mat = 0.02) => { I.box('gloss', s, x, y, 0, x + pw, y + ph, 0.025, wood); I.face('matte', s, x + 0.014, y + 0.014, x + pw - 0.014, y + ph - 0.014, 0.0255, hex('#e9e5da')); P.face(I, s, x + 0.014 + mat, y + 0.014 + mat, x + pw - 0.014 - mat, y + ph - 0.014 - mat, 0.0262, uv, 'art', 0.95); };
   const FR = [black, black, black, hex('#3b2217'), hex('#7a6a3f'), hex('#8d8d8b')], any = <T,>(a: readonly T[]) => a[Math.floor(R() * a.length)];
   const hang = (s: Frame, x0: number, x1: number, y0: number, y1: number, skip: [number, number, number, number][] = []) => { // a wall covered in frames, roughly in rows
     for (let y = y0; y < y1 - 0.2; y += 0.285) for (let x = x0 + R() * 0.05; x < x1 - 0.17;) {
@@ -85,10 +118,6 @@ export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.O
     const p = at(g, x, 0.26, zz); I.lathe('steel', p[0], p[1], p[2], [[0.168, -0.008], [0.18, 0], [0.168, 0.008]], 18, hex('#3a3a3c')); };
   for (const zz of [-1.2, -2.05, -3.0, -3.85]) stool(w - 0.62, zz); stool(3.1, -1.02); stool(4.15, -1.0); stool(3.5, -3.02, 0.66);
   lathe('marble', 3.55, 0.98, -2.35, [[0.02, 0], [0.4, 0], [0.42, 0.015], [0.42, 0.035], [0.4, 0.045], [0, 0.045]], 36, marble); lathe('iron_', 3.55, 0, -2.35, [[0.27, 0], [0.26, 0.03], [0.05, 0.07], [0.035, 0.12], [0.035, 0.98]], 18, black);
-  const jar = (x: number, y: number, zz: number, c: string, h = 0.13) => { lathe('gloss', x, y, zz, [[0.032, 0], [0.034, 0.01], [0.034, h * 0.72]], 12, hex(c)); lathe('gloss', x, y + h * 0.72, zz, [[0.033, 0], [0.03, h * 0.12], [0.036, h * 0.12], [0.036, h * 0.3], [0, h * 0.32]], 12, hex('#b3231d')); };
-  const shakers = (x: number, y: number, zz: number, along = 0) => ['#d9c98f', '#8f3a1c', '#5d6a38'].forEach((c, i) => jar(x + (along ? i * 0.085 : (i % 2) * 0.06), y, zz + (along ? (i % 2) * 0.02 : i * 0.085), c, 0.15 - i * 0.012));
-  const napkins = (x: number, y: number, zz: number, turn: number) => { const n = sub(g, x, y, zz, turn); I.box('steel', n, -0.06, 0, -0.09, 0.06, 0.17, 0.09, hex('#77787a')); I.face('matte', n, -0.04, 0.025, 0.04, 0.145, 0.0905, hex('#f0ece2')); };
-  const plate = (x: number, y: number, zz: number, slice = false) => { lathe('matte', x, y, zz, [[0.075, 0], [0.117, 0.014], [0.115, 0.016], [0.075, 0.004], [0, 0.004]], 20, hex('#e9e6de')); if (slice) pie(x, y + 0.008, zz - 0.115, 0.215, pies[0], 1.18, 1.96); };
   shakers(3.62, 1.025, -2.52); napkins(3.42, 1.025, -2.44, 0.5);
   shakers(w - 0.2, 1.1, -2.6); napkins(w - 0.2, 1.1, -1.62, -Math.PI / 2); napkins(0.17, 1.1, -1.5, Math.PI / 2); shakers(0.12, 1.1, -2.4); shakers(4.6, 1.06, -0.55, 1); napkins(3.6, 1.06, -0.6, Math.PI);
 
@@ -101,20 +130,12 @@ export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.O
   for (const x of [c0, (c0 + c1) / 2, c1]) { I.box('steel', g, x - 0.018, 0.95, zf - 0.03, x + 0.018, top, zf, hex('#55565a')); I.box('steel', g, x - 0.015, 0.95, zb, x + 0.015, top, zb + 0.03, hex('#55565a')); }
   B.quad('glass', at(g, c0, 0.95, zf), at(g, c1, 0.95, zf), at(g, c1, top, zf), at(g, c0, top, zf), [1, 1, 1]); for (const x of [c0, c1]) B.quad('glass', at(g, x, 0.95, x === c0 ? zb : zf), at(g, x, 0.95, x === c0 ? zf : zb), at(g, x, top, x === c0 ? zf : zb), at(g, x, top, x === c0 ? zb : zf), [1, 1, 1]);
   I.box('steel', g, c0 - 0.03, top, zb - 0.02, c1 + 0.03, top + 0.03, zf + 0.02, steel); B.box('light', g, c0 + 0.06, top - 0.02, zf - 0.1, c1 - 0.06, top - 0.002, zf - 0.06, [3.2, 2.3, 1.3]);
-  const pies = [0, 1, 2, 3].map(k => P.draw(k === 3 ? 340 : 380, 380 - (k === 3 ? 120 : 0), c => pizza(c, k)));
-  /** A baked pie as a lumpy round sheet; a0..a1 is how much of it is left. */
-  function pie(x: number, y: number, zz: number, r: number, uv: Uv, a0 = 0, a1 = Math.PI * 2) {
-    const NA = Math.max(5, Math.round((a1 - a0) * 8)), rings = [0.012, 0.2, 0.4, 0.6, 0.78, 0.87, 0.92, 0.97, 1, 0.985], hh = [0.009, 0.01, 0.009, 0.01, 0.009, 0.012, 0.021, 0.02, 0.011, 0], rows: V3[][] = [], q: number[] = [];
-    rings.forEach((k, i) => { const row: V3[] = []; for (let j = 0; j <= NA; j++) { const a = a0 + ((a1 - a0) * j) / NA, n = Math.sin(a * 5 + r * 90) * 0.5 + Math.sin(a * 11 + i * 1.7) * 0.5, e = r * k * (i > 5 ? 1 + n * 0.012 : 1); row.push(at(g, x + Math.cos(a) * e, y + hh[i] + (i && i < 9 ? n * 0.0025 : 0), zz + Math.sin(a) * e)); const t = Math.min(0.995, k) * 0.5; q.push(uv[0] + (uv[2] - uv[0]) * (0.5 + Math.cos(a) * t), uv[1] + (uv[3] - uv[1]) * (0.5 + Math.sin(a) * t)); } rows.push(row); });
-    I.grid('food', rows, [1, 1, 1], true); const u = I.buf('food').u; u.splice(u.length - q.length, q.length, ...q);
-  }
+  const pies = bake();
   plate(3.72, 1.03, -2.2, true); plate(w - 0.18, 1.105, -3.35, true);
-  const tray = (x: number, y: number, zz: number, r = 0.25) => lathe('steel', x, y, zz, [[r - 0.012, 0], [r + 0.004, 0.012], [r, 0.014], [r - 0.02, 0.003], [0, 0.003]], 28, hex('#8e9092'));
   const stand = (x: number, y: number, zz: number, k: number, a0 = 0, a1 = Math.PI * 2) => { for (const a of [0.6, 2.7, 4.8]) bar('steel', [x + Math.cos(a) * 0.17, 0.95, zz + Math.sin(a) * 0.17], [x + Math.cos(a) * 0.17, y, zz + Math.sin(a) * 0.17], 0.006, steel); tray(x, y, zz); pie(x, y + 0.006, zz, 0.228, pies[k], a0, a1); };
   tray(1.06, 0.952, zf - 0.28); pie(1.06, 0.958, zf - 0.28, 0.228, pies[0], 0.8, 5.5); stand(1.52, 1.07, zf - 0.42, 2); tray(1.78, 0.952, zf - 0.26); pie(1.78, 0.958, zf - 0.26, 0.228, pies[1], 0.4, 6.68);
   tray(2.52, 0.952, zf - 0.27); pie(2.52, 0.958, zf - 0.27, 0.228, pies[0]); stand(2.92, 1.07, zf - 0.43, 1, 1.6, 6.3);
   I.box('steel', g, 3.1, 0.952, zf - 0.42, 3.62, 0.965, zf - 0.06, hex('#3c3a38')); I.box('kraft', g, 3.12, 0.965, zf - 0.4, 3.6, 0.99, zf - 0.08, hex('#a5662c')); I.quad('food', at(g, 3.125, 0.992, zf - 0.085), at(g, 3.595, 0.992, zf - 0.085), at(g, 3.595, 0.992, zf - 0.395), at(g, 3.125, 0.992, zf - 0.395), [1, 1, 1], [pies[3][0], pies[3][1], pies[3][2], pies[3][1], pies[3][2], pies[3][3], pies[3][0], pies[3][3]]);
-  const stack = (x: number, y: number, zz: number, n: number, r = 0.115) => { for (let i = 0; i < n; i++) lathe('matte', x + (R() - 0.5) * 0.006, y + i * 0.007, zz, [[r * 0.7, 0], [r, 0.011]], 18, i % 2 ? hex('#d8d4ca') : hex('#efece4')); lathe('matte', x, y + n * 0.007 + 0.004, zz, [[r, 0.003], [r * 0.7, -0.008], [0, -0.008]], 18, hex('#efece4')); };
   stack(1.0, top + 0.03, zf - 0.3, 9); stack(1.28, top + 0.03, zf - 0.34, 14); stack(2.6, top + 0.03, zf - 0.3, 6); stack(3.05, top + 0.03, zf - 0.34, 11, 0.09);
   for (const x of [1.75, 1.9]) { lathe('matte', x, top + 0.03, zf - 0.3, [[0.036, 0], [0.047, 0.13]], 14, hex('#e8e4da')); for (let i = 0; i < 9; i++) { const a = i * 0.7; bar('matte', [x + Math.cos(a) * 0.02, top + 0.05, zf - 0.3 + Math.sin(a) * 0.02], [x + Math.cos(a) * 0.045, top + 0.25, zf - 0.3 + Math.sin(a) * 0.045], 0.003, i % 2 ? hex('#efece6') : hex('#c43a30'), 4); } }
   // till, card reader, tip jar at the pay end
@@ -138,7 +159,6 @@ export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.O
     for (let r = 0; r < 5; r++) { const y = 0.24 + r * 0.275; I.box('steel', c, 0.04, y - 0.012, -0.58, W - 0.04, y, -0.06, hex('#8d9092')); for (let i = 0; i < 9; i++) for (let k = 0; k < 2; k++) { const p = at(c, 0.115 + i * 0.079, y, -0.12 - k * 0.1), col = hex(SODA[(Math.floor(i / 2) + r * 2) % 7]); I.lathe('gloss', p[0], p[1], p[2], r < 3 ? [[0.031, 0], [0.032, 0.12], [0.03, 0.15], [0.012, 0.2], [0.012, 0.215]] : [[0.031, 0], [0.032, 0.115], [0.026, 0.122], [0, 0.122]], 8, r < 3 ? col : shade(col, 1.2)); if (r < 3) { I.lathe('gloss', p[0], p[1] + 0.06, p[2], [[0.033, 0], [0.033, 0.055]], 8, hex(i % 4 < 2 ? '#c9c3b4' : '#a32a22')); I.lathe('gloss', p[0], p[1] + 0.213, p[2], [[0.014, 0], [0.014, 0.014], [0, 0.015]], 8, hex('#b22a20')); } } }
     B.face('glass', c, 0.04, 0.2, W - 0.04, T - 0.2, 0, [1, 1, 1]); I.box('steel', c, W - 0.09, 0.8, 0.0, W - 0.065, 1.35, 0.045, steel);
      }
-  const boxes = (x: number, y: number, zz: number, n: number, turn = 0, s = 0.46) => { for (let i = 0; i < n; i++) { const b = sub(g, x + (R() - 0.5) * 0.018, y + i * 0.047, zz + (R() - 0.5) * 0.018, turn + (R() - 0.5) * 0.06), h = s / 2; I.box('kraft', b, -h, 0.002, -h, h, 0.045, h, shade(hex('#d8d2c4'), 0.9 + R() * 0.14)); if (i % 3 === 0) I.box('kraft', b, -h - 0.001, 0.02, -h - 0.001, h + 0.001, 0.027, h + 0.001, hex('#b04a3c')); } };
   boxes(0.33, 1.87, -4.08, 13);
   { const b = sub(g, 0.02, 0, -0.95, Math.PI / 2); I.box('gloss', b, 0, 0, 0, 0.46, 0.86, 0.4, hex('#20211f')); I.box('steel', b, 0.05, 0.6, 0.39, 0.41, 0.78, 0.405, hex('#77787a')); I.box('matte', b, 0.02, 0.86, 0.03, 0.44, 0.9, 0.37, hex('#7a1f1b')); I.box('matte', b, 0.02, 0.9, 0.03, 0.43, 0.93, 0.37, hex('#7a1f1b')); }
 
@@ -190,7 +210,7 @@ export function joesShop(B: Batch, _S: Signs, f: Frame, w: number, root: THREE.O
 }
 
 /** A made-up snapshot: soft figures with no faces, a storefront, a pie or the skyline, some in black and white. */
-function snapshot(g: CanvasRenderingContext2D, seed: number, w = 150, h = 112) {
+export function snapshot(g: CanvasRenderingContext2D, seed: number, w = 150, h = 112) {
   const R = rng(900 + seed * 17), any = (a: string[]) => a[Math.floor(R() * a.length)], kind = seed % 7;
   g.filter = `blur(0.9px) ${seed % 4 === 3 ? 'grayscale(1) contrast(1.1)' : `sepia(${0.1 + R() * 0.3}) saturate(${0.7 + R() * 0.3})`}`;
   const bg = g.createLinearGradient(0, 0, w * 0.4, h), a = any(['#c9b494', '#8fa0a6', '#b47b56', '#d8cdb8', '#7f9180', '#5d4a3c']); bg.addColorStop(0, a); bg.addColorStop(1, any(['#4a3b31', '#6d5f52', '#39424a'])); g.fillStyle = bg; g.fillRect(0, 0, w, h);
@@ -215,4 +235,15 @@ function pizza(g: CanvasRenderingContext2D, kind: number) {
   if (kind === 1) for (let i = 0; i < 34; i++) { const a = i * 2.4, d = 27 * Math.sqrt(i + 0.5), x = c + Math.cos(a) * d, y = c + Math.sin(a) * d; g.fillStyle = '#5d1409'; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); g.fillStyle = '#a42a18'; g.beginPath(); g.arc(x, y, 12.5, 0, 7); g.fill(); g.fillStyle = 'rgba(222,96,52,.5)'; g.beginPath(); g.arc(x - 3, y - 3, 5, 0, 7); g.fill(); }
   g.filter = 'none'; if (kind !== 2) spot(260, 0.6, 1.2, 158, () => (R() < 0.6 ? 'rgba(60,70,25,.6)' : 'rgba(255,236,190,.5)'));
   if (kind !== 3) { g.strokeStyle = 'rgba(70,26,8,.65)'; g.lineWidth = 2.2; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4 + 0.1; g.beginPath(); g.moveTo(c + Math.cos(a) * 188, c + Math.sin(a) * 188); g.lineTo(c - Math.cos(a) * 188, c - Math.sin(a) * 188); g.stroke(); } } else { g.strokeStyle = 'rgba(70,26,8,.6)'; g.lineWidth = 2.5; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo((i * W) / 4, 0); g.lineTo((i * W) / 4, V); g.stroke(); } for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(0, (i * V) / 3); g.lineTo(W, (i * V) / 3); g.stroke(); } }
+}
+
+/** Mirrors in one plane on a wall, each [x, width, y0, y1]; `eye` is where you stand as the wall sees it: along it, up, out from it. You never leave that spot, so what they show is drawn once: the room seen from the spot's mirror image, through a frustum that just fits them. */
+export function mirror(back: Frame, q: number[][], [ex, ey, out]: V3): THREE.Object3D {
+  const x0 = Math.min(...q.map(m => m[0])), x1 = Math.max(...q.map(m => m[0] + m[1])), y0 = Math.min(...q.map(m => m[2])), y1 = Math.max(...q.map(m => m[3])), z = 0.03, away = out - z, n = away;
+  const cam = new THREE.PerspectiveCamera(), rt = new THREE.WebGLRenderTarget(1800, Math.round((1800 * (y1 - y0)) / (x1 - x0)), { type: THREE.HalfFloatType, samples: 4 }), eye = new THREE.Vector3(...at(back, ex, ey, z - away));
+  cam.position.copy(eye); cam.lookAt(new THREE.Vector3(...at(back, ex, ey, z))); cam.updateMatrixWorld(); cam.projectionMatrix.makePerspective(ex - x1, ex - x0, y1 - ey, y0 - ey, n, 700); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); // it looks out of the wall, so its left is the wall's right
+  const B = new Batch({}); for (const [x, w, a, b] of q) { const u = (t: number) => (x1 - t) / (x1 - x0), v = (t: number) => (t - y0) / (y1 - y0); B.face('glass', back, x, a, x + w, b, z, [0.86, 0.88, 0.87], [u(x), v(a), u(x + w), v(a), u(x + w), v(b), u(x), v(b)]); }
+  const o = new THREE.Group(), m = new THREE.MeshBasicMaterial({ map: rt.texture, vertexColors: true, fog: false }); m.userData.noCast = true; B.build({ glass: m }, o); let done = false;
+  o.children[0].onBeforeRender = (r, scene, c) => { if (done || (c as THREE.PerspectiveCamera).fov === 90 || (c as THREE.PerspectiveCamera).fov === -90 || c === cam) return; done = true; const t = r.getRenderTarget(); o.visible = false; r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(t); o.visible = true; };
+  return o;
 }
