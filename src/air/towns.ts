@@ -1,9 +1,8 @@
 /* What people know Midtown's west side by, in the same simple models as landmarks.ts: no brand names, no copies of public
    artworks. Brooklyn: dumbo.ts, prospect.ts, midwood.ts. New Jersey: hoboken.ts, newport.ts, riverwalk.ts. */
 import { at, hex, rng, type Frame } from '../street/kit';
-import { contains, grow, inset, oval, poly, ring } from './plan';
-import { roof, solid, strip, tall, tower, wallOf, walls } from './city';
-import { props } from './props';
+import { inset, poly, ring } from './plan';
+import { roof, solid, tall, tower, wallOf, walls } from './city';
 import type { Ctx } from './landmarks';
 
 const E = (x0: number, x1: number, z0: number, z1: number) => poly([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
@@ -15,8 +14,7 @@ const P = {
 export const SITES = () => Object.values(P);
 
 export function towns(k: Ctx) {
-  const { U, G, S, tree, bush } = k, R = rng(91), LAWN = hex('#5d7440'), PAVE = hex('#b9b3a8'), white = hex('#e9e6dd'), ink = hex('#2c2f33');
-  const { wood } = props(k, R);
+  const { U, G, S, tree } = k, R = rng(91), LAWN = hex('#5d7440'), PAVE = hex('#b9b3a8'), white = hex('#e9e6dd'), ink = hex('#2c2f33');
 
   /* ---------- Midtown's west side ---------- */
   { // a glass tower braced in triangles on an old stone base (Eighth Ave at 57th St)
@@ -38,10 +36,5 @@ export function towns(k: Ctx) {
       else { g.font = '800 92px Fraunces, serif'; g.textAlign = 'center'; g.fillText('NYC', 128, 112); } })); let n = 0;
     const board = (x: number, z: number, e: number, w: number, y: number, h: number) => { const f: Frame = { x, y: 0, z, rx: 0, rz: -e }; U.box('matte', f, -w / 2 - 0.3, y - 0.3, -1.4, w / 2 + 0.3, y + h + 0.3, 0, ink); S.face(U, f, -w / 2, y, w / 2, y + h, 0.05, art[n++ % 6], 'signLit', 1.5); };
     for (const [z0, z1] of [[-1301, -1252], [-1369, -1315], [-1437, -1383]]) for (let z = z0 + 7; z < z1 - 5; z += 15) { let y = 7; for (let i = 0; i < 3; i++) { const h = 6 + R() * 8; board(-118.9, z + 1, 1, 9 + R() * 4, y, h); y += h + 1.5; } const bx = z > -1308 ? 29 - (134 * (-968 - z)) / 340 + 10.5 : -91; if (R() < 0.85) { y = 7; for (let i = 0; i < 3; i++) { const h = 6 + R() * 7; board(bx, z + 1, -1, 9 + R() * 4, y, h); y += h + 1.5; } } } }
-  { // Central Park
-    const p = k.blocks.find(b => b.name === 'central')!.p, lake = oval(-40, -2010, 62, 34, 0.5), pond = oval(78, -1712, 30, 17, -0.5), meadow = oval(-110, -1820, 58, 66), great = oval(-30, -2180, 60, 48), pool = oval(-20, -2290, 80, 26); for (const q of [meadow, great]) roof(G, q, 0.22, hex('#7f9a52'), 'lawn'); for (const q of [lake, pond, pool]) { roof(G, grow(q, 2.5), 0.23, hex('#8a8168'), 'pave'); roof(G, q, 0.3, hex('#4f6f74'), 'glassy'); }
-    const loop: [number, number][] = [[-160, -1680], [-60, -1690], [40, -1740], [92, -1820], [96, -2000], [88, -2160], [70, -2325], [-90, -2325], [-165, -2200], [-168, -2000], [-172, -1800], [-160, -1680]], walk: [number, number][] = [[20, -1735], [-10, -1960], [40, -2070], [-150, -2090]]; for (const [l, w] of [[loop, 8], [walk, 5]] as const) for (let i = 0; i < l.length - 1; i++) strip(G, 'pave', l[i], l[i + 1], w, 0.27, hex('#9c968a'));
-    const by = (x: number, z: number) => [lake, pond, pool, meadow, great].some(q => contains(q, x, z)) || [loop, walk].some(l => l.some((a, i) => { const b = l[i + 1]; if (!b) return false; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L; return t > -4 && t < L + 4 && Math.abs((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / L < 7; }));
-    wood(inset(p, 5), 2600, (x, z, s) => (z > -1760 && x < -60 ? tree(x, z, s) : bush(x, z, s + 0.15)), by, 0.75); }
 
 }

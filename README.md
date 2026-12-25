@@ -94,5 +94,6 @@ Built with React, TypeScript, Vite and [three.js](https://threejs.org). There is
 - Building data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, NYC Open Data, NJGIN
 - Street photos used as reference: Mapillary, Wikimedia Commons
 - Roof colors read from aerial photos: NYS ITS, NJOGIS
+- 3D models: the Statue of Liberty by Gravity Jack, a cruise ship, a yacht, sailing boats, a helicopter and a jet by five others (CC BY 4.0), walkers from Microsoft Rocketbox (MIT). Authors, links and what was changed: [`public/models/CREDITS.txt`](public/models/CREDITS.txt)
 - Textures and sky: [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com) (CC0)
 - Visual inspiration: [Bike Around NYC](http://bikearoundnyc.com)

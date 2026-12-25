@@ -1,10 +1,10 @@
 /* New Jersey's edge on the Hudson, from Weehawken Cove past Hoboken to the south end of Newport: the coast, Sinatra Drive, the
    walkway and its parks and piers. Shapes and order are OpenStreetMap's and the 2020 state aerial's, shortened like the rest
    of the map. Most parks are typed in real metres (`real`): south and east of the foot of Washington St, 40.73591 N 74.03136 W. */
-import { hex, rng, type Batch, type Col, type Frame } from '../street/kit';
-import { HOB, NEW, area, contains, grow, inset, mid, on, poly, rect, ring, type Grid, type Poly } from './plan';
+import { hex, rng, type Col, type Frame } from '../street/kit';
+import { HOB, NEW, contains, grow, inset, on, rect, ring, type Grid, type Poly } from './plan';
 import { roof, solid, strip, taper, wallOf, walls } from './city';
-import { props } from './props';
+import { off, props } from './props';
 import type { Ctx } from './landmarks';
 
 type XY = readonly [number, number];
@@ -23,11 +23,6 @@ const ROAD: number[][] = [[-14, 124.5], [-250, 124.5], [-300, 126], [-340, 131],
 /** New Jersey's ground, only as far as it shows: clouds.ts covers the rest. From Weehawken Cove down the coast, then back inland. */
 export const COAST: XY[] = [hob(-900, -430), hob(-900, -90), hob(-852, -90), hob(-852, 110), hob(-812, 110), ...line(hob, EDGE).reverse(), hob(4, 200), hob(104, 200), ...line(nwp, QUAY).reverse(), [-795, 440], nwp(400, -345), hob(190, -430)];
 
-/** A line moved d metres to its right-hand side, corners mitred. */
-const off = (L: XY[], d: number): XY[] => {
-  const n = L.slice(1).map((b, i) => { const a = L[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
-  return L.map((p, i) => { const u = n[Math.max(0, i - 1)], v = n[Math.min(n.length - 1, i)], k = d / Math.max(0.35, 1 + u[0] * v[0] + u[1] * v[1]); return [p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k]; });
-};
 /** The stretch of an [a, o] line between two places along the shore, a0 south of a1. */
 const cut = (L: number[][], a0: number, a1: number) => {
   const at = (a: number) => { const i = L.findIndex((p, j) => j + 1 < L.length && p[0] >= a && L[j + 1][0] < a), p = L[i], q = L[i + 1]; return [a, p[1] + ((q[1] - p[1]) * (p[0] - a)) / (p[0] - q[0])]; };
@@ -35,35 +30,12 @@ const cut = (L: number[][], a0: number, a1: number) => {
 };
 
 export function riverwalk(k: Ctx) {
-  const { H, G, tree, bush } = k, R = rng(94), { fr, deck } = props(k, R), W: Col = [1, 1, 1];
-  const LAWN = hex('#5d7440'), PAVE = hex('#b7b1a5'), pale = hex('#cfc9bb'), tan = hex('#c0a78a'), brick = hex('#96705f'), tar = hex('#6f7072'), white = hex('#e9e6dd'), ink = hex('#26282b'), rock = hex('#6b665d'), timber = hex('#6d5847'), patina = hex('#8fb7a3'), PAINT = hex('#d9d6cc'), concrete = hex('#a9a498');
-  const shape = (p: XY[]): Poly => { const q = poly(p); return area(q) > 0 ? q : [...q].reverse(); };
+  const { H, G, tree, bush } = k, R = rng(94), { fr, deck, shape, band, ridge, every, rail, bench, lamp, car, riprap, parasol, craft, shrink, hip, vent } = props(k, R), W: Col = [1, 1, 1];
+  const LAWN = hex('#5d7440'), PAVE = hex('#b7b1a5'), pale = hex('#cfc9bb'), tan = hex('#c0a78a'), brick = hex('#96705f'), tar = hex('#6f7072'), white = hex('#e9e6dd'), ink = hex('#26282b'), rock = hex('#6b665d'), patina = hex('#8fb7a3'), PAINT = hex('#d9d6cc'), concrete = hex('#a9a498');
   const flat = (m: string, p: XY[], y: number, col: Col) => G.poly(m, p, y, col);
-  /** A ribbon between two distances off a line; y1 is the height of its far side. */
-  const band = (B: Batch, m: string, L: XY[], d0: number, d1: number, y: number, col: Col, y1 = y) => { const a = off(L, d0), c = off(L, d1); for (let i = 0; i + 1 < L.length; i++) B.quad(m, [c[i][0], y1, c[i][1]], [c[i + 1][0], y1, c[i + 1][1]], [a[i + 1][0], y, a[i + 1][1]], [a[i][0], y, a[i][1]], col); };
-  /** The same with thickness: steps, rails, low walls. */
-  const ridge = (m: string, L: XY[], d0: number, d1: number, y0: number, y1: number, col: Col) => { band(H, m, L, d0, d1, y1, col); const a = off(L, d0), c = off(L, d1); for (let i = 0; i + 1 < L.length; i++) { H.quad(m, [c[i][0], y0, c[i][1]], [c[i + 1][0], y0, c[i + 1][1]], [c[i + 1][0], y1, c[i + 1][1]], [c[i][0], y1, c[i][1]], col); H.quad(m, [a[i + 1][0], y0, a[i + 1][1]], [a[i][0], y0, a[i][1]], [a[i][0], y1, a[i][1]], [a[i + 1][0], y1, a[i + 1][1]], col); } };
-  /** Something every `step` metres beside a line; the frame's right runs along it, its front looks to the river. */
-  const every = (L: XY[], d: number, step: number, put: (f: Frame, i: number) => void, from = step / 2) => { const q = off(L, d); let t = from, n = 0; for (let i = 0; i + 1 < q.length; i++) { const l = Math.hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1]) || 1, rx = (q[i + 1][0] - q[i][0]) / l, rz = (q[i + 1][1] - q[i][1]) / l; for (; t < l; t += step) put({ x: q[i][0] + rx * t, y: 0, z: q[i][1] + rz * t, rx, rz }, n++); t -= l; } };
   const grove = (L: XY[], d: number, step: number, s: number, cheap = false) => every(L, d, step, f => (cheap ? bush : tree)(f.x + R() - 0.5, f.z + R() - 0.5, s + R() * 0.15));
-  const rail = (L: XY[], d = -0.4) => { ridge('iron', L, d - 0.08, d + 0.08, 1, 1.14, ink); ridge('iron', L, d - 0.04, d + 0.04, 0.5, 0.58, ink); every(L, d, 4.6, f => H.box('iron', f, -0.07, 0, -0.07, 0.07, 1.1, 0.07, ink, false)); };
-  const bench = (f: Frame) => { H.box('matte', f, -1, 0.42, -0.25, 1, 0.52, 0.25, timber, false); H.box('matte', f, -1, 0.55, -0.32, 1, 0.95, -0.25, timber, false); };
-  const lamp = (f: Frame) => { H.tube('iron', [f.x, 0, f.z], [f.x, 4.2, f.z], 0.1, 0.06, 4, ink); H.lathe('trim', f.x, 4.2, f.z, [[0.1, 0], [0.32, 0.25], [0.05, 0.7]], 6, white); };
-  const paints = ['#dcdcd8', '#c3c6c8', '#8d9296', '#3f4348', '#1f2225', '#2f4668', '#7d2522'].map(hex), car = (f: Frame, side = 0) => { const c = paints[Math.floor(R() * 7)], g = side ? { ...f, rx: -f.rz, rz: f.rx } : f; H.box('gloss', g, -2.2, 0.3, -0.9, 2.2, 0.85, 0.9, c); H.box('darkGlass', g, -1.4, 0.85, -0.76, 0.9, 1.4, 0.76, W); };
-  /** Loose stone sloping into the water. */
-  const riprap = (L: XY[], w = 3) => { band(G, 'land', L, -w, 0.1, 0.07, rock); band(G, 'land', L, 0, 3, -0.15, rock, -3); every(L, 0, 0.8, f => { const a = R() * 3, s = 0.25 + R() ** 2 * 0.75, d = (R() - 0.4) * w * 1.6; H.box('matte', { x: f.x - f.rz * d, y: d > 0 ? -d * 0.95 - 0.3 : -0.1, z: f.z + f.rx * d, rx: Math.cos(a), rz: Math.sin(a) }, -s, 0, -s * 0.7, s, s * 0.9, s * 0.7, hex(['#8b857a', '#6a655c', '#56524b'][Math.floor(R() * 3)]), false); }); };
-  const parasol = (x: number, z: number, col: Col, r = 1.5) => { H.tube('iron', [x, 0, z], [x, 2.3, z], 0.05, 0.05, 3, white); H.lathe('cloth', x, 2.1, z, [[r, 0], [0.05, 0.7]], 8, col); };
-  /** A boat at its berth, bow toward the river (way 1) or the shore (-1); with a mast if it sails. */
-  const craft = (g: Grid, a: number, o: number, L: number, w: number, decks: number, way = 1, mast = 0) => {
-    const y = -1.9 + L * 0.08, dh = Math.min(2.5, 0.9 + L * 0.08), hull = (kw: number, kl: number, aft: number) => { const m = (w / 2) * kw, l = (L / 2) * kl, p = (u: number, v: number) => on(g, a + v, o + way * (u - aft * L)); return shape([p(-l, -m), p(-l, m), p(l * 0.4, m), p(l, 0), p(l * 0.4, -m)]); };
-    solid(H, 'gloss', hull(1, 1, 0), -3, y, hex(R() < 0.2 ? '#2f4a66' : '#eef0ee'), hex('#d9d4c6'));
-    for (let i = 0; i < decks; i++) { const b = y + i * dh; solid(H, 'darkGlass', hull(0.76 - i * 0.14, 0.62 - i * 0.12, 0.06), b, b + dh * 0.7, W); solid(H, 'gloss', hull(0.82 - i * 0.14, 0.66 - i * 0.12, 0.06), b + dh * 0.62, b + dh, white); }
-    if (mast) { const [x, z] = on(g, a, o + way * L * 0.08); H.tube('steel', [x, y, z], [x, y + mast, z], 0.09, 0.06, 4, white); const e = on(g, a, o - way * L * 0.36); H.tube('cloth', [x, y + 1.6, z], [e[0], y + 1.6, e[1]], 0.16, 0.12, 4, hex('#38557a')); } };
   /** An old pier with a deck of its own. */
   const pier = (q: Poly, col: Col, m = 'pave') => { deck(H, q, 0); roof(G, inset(q, 0.5), 0.08, col, m); };
-  /** A rectangle drawn in toward its middle: ku along its first side, kw across. */
-  const shrink = (q: Poly, ku: number, kw: number): Poly => { const c = mid(q), [f] = wallOf(q, 0); return q.map(v => { const x = v.x - c.x, z = v.z - c.z, u = (x * f.rx + z * f.rz) * ku, w = (z * f.rx - x * f.rz) * kw; return { x: c.x + f.rx * u - f.rz * w, z: c.z + f.rz * u + f.rx * w, s: v.s }; }); };
-  const hip = (q: Poly, y: number, h: number, col: Col) => { const g = grow(q, 0.6), a = wallOf(g, 0)[1], b = wallOf(g, 1)[1], m = Math.min(a, b) * 0.96; taper(H, 'copper', g, y, shrink(g, (a - m) / a, (b - m) / b), y + h, col); };
 
   /* ---------- Sinatra Drive and the walkway ---------- */
   const edge = line(hob, EDGE), road = line(hob, ROAD), E = (a0: number, a1: number) => line(hob, cut(EDGE, a0, a1)), D = (a0: number, a1: number) => line(hob, cut(ROAD, a0, a1));
@@ -168,10 +140,7 @@ export function riverwalk(k: Ctx) {
       for (const [a, o] of [[490, 200], [490, 225], [490, 250], [538, 200], [538, 225], [538, 250], [489, 315], [489, 335], [498, 360], [500, 385], [520, 390], [545, 386], [544, 360], [536, 335], [540, 315], [512, 325]]) tree(...P(a, o), 0.45); const e = line(nwp, [[52.6, 1], [52.6, 57.6], [28.4, 57.6], [28.4, 1]]); rail(e, 0); every(e, -2, 9, bench); every(e, -3.2, 15, lamp); }
     { const q = shape(line(nwp, [[61.5, -2], [61.5, 6], [71.5, 34], [74, 33], [75, 16], [72, 10], [70.5, -2]])); deck(H, q, 0); roof(G, q, 0.07, concrete, 'pave'); flat('lawn', line(nwp, [[63, 1], [63, 7], [71.6, 31], [73.4, 31], [74, 17], [70.6, 10], [69.5, 1]]), 0.11, hex('#6b8146')); } // the green wedge in its basin
     // the Holland Tunnel breathes through two towers of buff brick, one ashore, one in the river at the end of twin trestles
-    const vent = (a0: number, a1: number, o0: number, o1: number, h: number) => { const q = rect(NEW, a0, a1, o0, o1), buff = hex('#b99a7b'), cream = hex('#d3c9b4'), n = Math.min(a1 - a0, o1 - o0) * 0.3; solid(H, 'plaster', grow(q, 0.5), 0, h * 0.2, cream); solid(H, 'brick', q, h * 0.2, h * 0.86, buff, hex('#6f6a62'));
-      for (const [a, o] of [[a0, o0], [a1 - n * 1.3, o0], [a0, o1 - n * 1.3], [a1 - n * 1.3, o1 - n * 1.3]]) { const t = rect(NEW, a, a + n * 1.3, o, o + n * 1.3); solid(H, 'brick', t, h * 0.84, h * 0.97, buff); solid(H, 'matte', grow(t, 0.15), h * 0.95, h, hex('#2f3032')); }
-      q.forEach((_, i) => { const [f, L] = wallOf(q, i), m = L * 0.29; H.box('trim', f, m - 0.6, h * 0.3, 0, L - m + 0.6, h * 0.76, 0.12, cream, false); for (let j = 0; j < 4; j++) { const w = (L - m * 2) / 4; H.box('darkGlass', f, m + j * w + w * 0.18, h * 0.32, 0.1, m + (j + 1) * w - w * 0.18, h * 0.73, 0.2, W, false); } H.box('trim', f, -0.3, h * 0.78, 0, L + 0.3, h * 0.8, 0.3, cream, false); }); };
-    vent(65, 78, -39, -27, 25); pier(rect(NEW, 76, 99, 40, 58), hex('#b9b4a9')); vent(79.5, 95.5, 44, 54, 31); for (const a of [79, 94]) { pier(rect(NEW, a, a + 3, 3, 41), pale); for (const d of [0.2, 2.8]) rail(line(nwp, [[a + d, 5], [a + d, 40]]), 0); } roof(G, ring(...nwp(88, -3), 6.5, 20), 0.12, pale, 'pave');
+    vent(NEW, 65, 78, -39, -27, 25); pier(rect(NEW, 76, 99, 40, 58), hex('#b9b4a9')); vent(NEW, 79.5, 95.5, 44, 54, 31); for (const a of [79, 94]) { pier(rect(NEW, a, a + 3, 3, 41), pale); for (const d of [0.2, 2.8]) rail(line(nwp, [[a + d, 5], [a + d, 40]]), 0); } roof(G, ring(...nwp(88, -3), 6.5, 20), 0.12, pale, 'pave');
     { const q = rect(NEW, 115, 119, 6, 40); pier(q, hex('#8a8474')); for (const [i, c] of ['#5f7f66', '#9a5f50', '#5f7f66', '#9a5f50'].entries()) flat('matte', line(nwp, [[115.6, 14 + i * 6], [115.6, 19.6 + i * 6], [118.4, 19.6 + i * 6], [118.4, 14 + i * 6]]), 0.12, hex(c)); pier(rect(NEW, 115.5, 117.5, 40, 56), hex('#6f675a'), 'matte'); } // the old pier with its faded courts
     for (const [a0, a1] of [[100, 158], [172, 200], [203, 238]]) { const p = [...line(nwp, [[a0, -40]]), ...off(Q(a1, a0), -9.4).reverse(), nwp(a1, -40)]; flat('lawn', p, 0.09, LAWN); const m = shape(p); for (let i = 0, n = (a1 - a0) * 0.55; i < n; i++) { const [x, z] = nwp(a0 + 3 + R() * (a1 - a0 - 6), -37 + R() * 34); if (contains(inset(m, 1.5), x, z)) (i % 3 ? tree : bush)(x, z, 0.5 + R() * 0.35); } strip(G, 'pave', nwp((a0 + a1) / 2 - 8, -41), nwp((a0 + a1) / 2 + 8, -2), 2.2, 0.12, pale); }
     every(line(nwp, [[318, -39.5], [4, -39.5]]), 0, 9.5, f => { const a = (f.x - NEW.x) * NEW.dx + (f.z - NEW.z) * NEW.dz; if (a > 80 || a < 6) tree(f.x, f.z, 0.55 + R() * 0.15); });

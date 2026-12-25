@@ -11,6 +11,7 @@ import { Signs } from '../street/signs';
 import { wind } from '../street/trees';
 import { airMaterials, glow, sky, uniforms, type Light } from './mats';
 import { buildCity } from './city';
+import { loadModels, loadPeople } from './models';
 import { MWD } from './plan';
 import { above, cloudPass } from './clouds';
 
@@ -73,10 +74,10 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
   const phone = innerWidth < 760, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }), off = new AbortController(), on = { signal: off.signal };
   const gl = renderer.getContext() as WebGL2RenderingContext, soft = /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))); // no GPU: a plainer picture, or a frame takes seconds
   const quit = () => { off.abort(); renderer.setAnimationLoop(null); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); overlay.innerHTML = ''; return null; };
-  const { M } = await loadMaterials(o.base, k => o.onProgress(k * 0.3)).catch(e => { quit(); throw e; }); await Promise.race([document.fonts.load('800 20px Fraunces').catch(() => 0), new Promise(r => setTimeout(r, 2500))]); if (o.signal.aborted) return quit();
-  airMaterials(M); const S = new Signs(), sign = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ map: S.tex, vertexColors: true, roughness: 0.5, ...p }); M.sign = sign({}); glow(M.sign, 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*uNight*.8;'); M.signLit = sign({ emissive: '#fff', emissiveMap: S.tex, emissiveIntensity: 0.9 }); M.sign.userData.noCast = M.signLit.userData.noCast = true;
+  const [{ M }, models, folk] = await Promise.all([loadMaterials(o.base, k => o.onProgress(k * 0.3)), loadModels(o.base), loadPeople(o.base)]).catch(e => { quit(); throw e; }); await Promise.race([document.fonts.load('800 20px Fraunces').catch(() => 0), new Promise(r => setTimeout(r, 2500))]); if (o.signal.aborted) return quit();
+  airMaterials(M, folk.poses); const S = new Signs(), sign = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ map: S.tex, vertexColors: true, roughness: 0.5, ...p }); M.sign = sign({}); glow(M.sign, 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*uNight*.8;'); M.signLit = sign({ emissive: '#fff', emissiveMap: S.tex, emissiveIntensity: 0.9 }); M.sign.userData.noCast = M.signLit.userData.noCast = true;
   const gone = new Error('left'); // the reader switched away while the city was being built
-  const built = await buildCity(M, S, phone, async k => { o.onProgress(0.3 + k * 0.62); await new Promise(r => setTimeout(r)); if (o.signal.aborted) throw gone; }).catch(e => { quit(); if (e === gone) return null; throw e; }); if (!built) return null; const city = built;
+  const built = await buildCity(M, models, folk, S, phone, async k => { o.onProgress(0.3 + k * 0.62); await new Promise(r => setTimeout(r)); if (o.signal.aborted) throw gone; }).catch(e => { quit(); if (e === gone) return null; throw e; }); if (!built) return null; const city = built;
   S.tex.needsUpdate = true; city.trees.color.setScalar(1.5);
 
   city.high.visible = false; const scene = new THREE.Scene(), S0 = sky(), fog = new THREE.FogExp2('#c3d3e0', 0.0003), sun = new THREE.DirectionalLight('#fff', 4); scene.fog = fog; scene.add(city.root, S0.dome, sun, sun.target);
@@ -188,9 +189,10 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
   for (const x of [el, overlay]) x.addEventListener('wheel', wheel as EventListener, { ...on, passive: false }); addEventListener('resize', () => { widths.clear(); size(); if (cb.getView().mode === 'overview' && !moved) home(0); else refit(0); }, on);
 
   /* ---------- what moves ---------- */
-  const mat = new THREE.Matrix4(), sunk: Record<string, number> = {};
+  const mat = new THREE.Matrix4(), sunk: Record<string, number> = {}, CLOSE = 170; // metres from the camera within which walkers are the detailed ones
   function move(dt: number) {
-    for (const t of city.traffic) { const a = t.mesh.instanceMatrix.array as Float32Array; t.cars.forEach((c, i) => { const { l } = c; c.t = (c.t + c.v * dt) % l.L; const k = Math.min(1, c.t / t.ramp, (l.L - c.t) / t.ramp); mat.set(l.dx * k, 0, -l.dz * k, l.x + l.dx * c.t - l.dz * c.o, 0, k, 0, t.y, l.dz * k, 0, l.dx * k, l.z + l.dz * c.t + l.dx * c.o, 0, 0, 0, 1); mat.toArray(a, i * 16); }); t.mesh.instanceMatrix.needsUpdate = true; }
+    for (const t of city.traffic) { const a = t.mesh.instanceMatrix.array as Float32Array, b = t.near?.instanceMatrix.array as Float32Array | undefined, most = b ? b.length / 16 : 0; let far = 0, near = 0; t.cars.forEach(c => { const { l } = c; c.t = (c.t + c.v * dt) % l.L; const k = Math.min(1, c.t / t.ramp, (l.L - c.t) / t.ramp); mat.set(l.dx * k, 0, -l.dz * k, l.x + l.dx * c.t - l.dz * c.o, 0, k, 0, t.y, l.dz * k, 0, l.dx * k, l.z + l.dz * c.t + l.dx * c.o, 0, 0, 0, 1); if (near < most && Math.hypot(mat.elements[12] - cam.position.x, cam.position.y, mat.elements[14] - cam.position.z) < CLOSE) mat.toArray(b!, near++ * 16); else mat.toArray(a, far++ * 16); });
+      t.mesh.instanceMatrix.needsUpdate = true; if (t.near) { t.mesh.count = far; t.near.count = near; t.near.instanceMatrix.needsUpdate = true; } }
     for (const m of city.movers) { const L = Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]); m.t = (m.t + (m.v * dt) / L) % 1; m.o.position.set(m.a[0] + (m.b[0] - m.a[0]) * m.t, m.o.position.y, m.a[1] + (m.b[1] - m.a[1]) * m.t); }
     city.sail(uniforms.time.value);
   }
@@ -205,13 +207,13 @@ export async function createAir(host: HTMLElement, overlay: HTMLElement, cb: Map
     if (!anim) { const k = ((Math.round((-Math.PI / 4 - theta) / (Math.PI / 2)) % 4) + 4) % 4; if (k !== synced) { synced = rotK = k; cb.onRotate(k); } }
     if (away() !== moved) cb.onAway((moved = !moved));
     if (anim) frames = 0; else if (frames++ > 40 && raw < 400) { slow = slow * 0.98 + raw * 0.02; if (slow > 22 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); slow = 12; frames = 0; size(); } } // shed pixels on a slow GPU; flights redraw shadows, so they don't count
-    apply(); draw(); overlays(); dirty = !!overlay.hidden /* names can't be measured yet */; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    apply(); if (o.still) move(0); draw(); overlays(); dirty = !!overlay.hidden /* names can't be measured yet */; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   };
   host.appendChild(el); size(); setTime(0); move(0); refit(0); o.onProgress(0.97); await new Promise(r => setTimeout(r)); draw();
   const warm = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!; gl.flush(); for (let i = 0; i < 200 && gl.clientWaitSync(warm, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise(r => setTimeout(r, 50)); gl.deleteSync(warm); if (o.signal.aborted) return quit();
   last = performance.now(); renderer.setAnimationLoop(loop); o.onProgress(1);
   // ?debug: a still from anywhere, for tools/air-shots.mjs
-  if (location.search.includes('debug')) (window as never as Record<string, unknown>).__air = { info: renderer.info, root: city.root, spots: city.spots, sail: city.sail, shot(x: number, z: number, d: number, th: number, p: number, id: string | null = null, time = 0, y = 0) { renderer.setAnimationLoop(null); setTime(time); active = id; for (const k in city.cut) { city.cut[k].scale.y = k === id ? 0.004 : 1; city.cut[k].position.y = k === id ? 0.2 : 0; sunk[k] = +(k === id); } target.set(x, y, z); dist = d; theta = th; pitch = p; shift = [0, 0]; shade.r = 0; apply(); renderer.info.autoReset = false; renderer.info.reset(); draw(); return el.toDataURL('image/jpeg', 0.9); }, fps: () => slow,
+  if (location.search.includes('debug')) (window as never as Record<string, unknown>).__air = { info: renderer.info, root: city.root, spots: city.spots, sail: city.sail, shot(x: number, z: number, d: number, th: number, p: number, id: string | null = null, time = 0, y = 0) { renderer.setAnimationLoop(null); setTime(time); active = id; for (const k in city.cut) { city.cut[k].scale.y = k === id ? 0.004 : 1; city.cut[k].position.y = k === id ? 0.2 : 0; sunk[k] = +(k === id); } target.set(x, y, z); dist = d; theta = th; pitch = p; shift = [0, 0]; shade.r = 0; apply(); move(0); renderer.info.autoReset = false; renderer.info.reset(); draw(); return el.toDataURL('image/jpeg', 0.9); }, fps: () => slow,
     /** GPU and CPU time of one frame here, ms, at a given pixel ratio. */
     cost(ratio: number) { dpr = ratio; size(); const px = new Uint8Array(4), end = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); draw(); draw(); end(); const t = performance.now(); for (let i = 0; i < 12; i++) draw(); const cpu = performance.now() - t; end(); return [(performance.now() - t) / 12, cpu / 12]; },
     /** What a ray from the camera to a pizzeria's sign hits first, when that is not the pizzeria. */

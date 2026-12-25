@@ -26,9 +26,9 @@ const EX = (s: Shader, extra = '') => {
 /** A stripe between lo and hi of every period, softened to its average once it is thinner than a pixel. */
 const BAR = 'float bar(float x,float lo,float hi,float w){float b=smoothstep(lo-w,lo+w,x)-smoothstep(hi-w,hi+w,x);return mix(b,hi-lo,smoothstep(.25,.9,w));}';
 
-export function airMaterials(M: Mats['M']) {
+export function airMaterials(M: Mats['M'], poses: THREE.Texture) {
   /* ---------- ground ---------- */
-  M.road = std(); patch(M.road, 'float a=fbm(vW.xz*.021),b=fbm(vW.xz*.33+7.),c=vn(vW.xz*2.7);diffuseColor.rgb*=mix(.74,1.2,a)*mix(.86,1.12,b)*mix(.95,1.05,c);float k=fbm(vW.xz*.09+40.);diffuseColor.rgb*=mix(1.,.8,smoothstep(.56,.6,k));');
+  M.road = std(); patch(M.road, 'float a=fbm(vW.xz*.021),b=fbm(vW.xz*.33+7.),c=vn(vW.xz*2.7);diffuseColor.rgb*=mix(.74,1.2,a)*mix(.86,1.12,b)*mix(.95,1.05,c);float k=fbm(vW.xz*.09+40.);diffuseColor.rgb*=mix(1.,.86,smoothstep(.5,.68,k));');
   M.pave = std(); patch(M.pave, 'float a=fbm(vW.xz*.05),b=fbm(vW.xz*.7);diffuseColor.rgb*=mix(.8,1.14,a)*mix(.88,1.1,b);');
   // pavement along a street front (uv: metres along it, metres in from the road): a granite kerb, concrete flags in two rows, some newer than others
   M.flag = std(); patch(M.flag, `vec2 w=max(fwidth(vRm),vec2(.001)),g=(vRm-vec2(0.,.2))/vec2(1.5,1.4),f=fract(g),e=w/vec2(1.5,1.4);float h=h21(floor(g)),kerb=1.-smoothstep(.2-w.y,.2+w.y,vRm.y),far=smoothstep(.25,.9,max(e.x,e.y));
@@ -92,14 +92,12 @@ export function airMaterials(M: Mats['M']) {
     if (k !== 'car') glow(M[k], 'if(vKind>1.5&&vKind<4.5)totalEmissiveRadiance+=(vKind<3.5?vec3(1.,.8,.5)*3.5:vec3(1.,.03,.015)*2.)*uNight;');
   }
 
-  /* ---------- walkers ----------  limb = which way a part swings, the height it hangs from, what colours it (0 its own, 1 coat, 2 trousers, 3 skin and hair).
-     A step is as long as the way walked, so feet don't slide: the phase is the distance along the street. */
+  /* ---------- walkers ----------  `poses` and `pose`: see People in models.ts. A step is as long as the way walked, so feet don't slide:
+     the phase is the distance along the street. */
   M.folk = std({ roughness: 0.85 });
-  patch(M.folk, '', '', s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 limb;')
-    .replace('#include <color_vertex>', 'float who=fract(float(gl_InstanceID)*.618034);vColor=color*(limb.z<.5?vec3(1.):limb.z<1.5?instanceColor:limb.z<2.5?mix(vec3(.025,.03,.045),vec3(.17,.15,.12),who*who):mix(vec3(.62,.38,.27),vec3(.13,.07,.045),fract(who*7.)));')
-    .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vec2 way=instanceMatrix[0].xz;float ph=dot(instanceMatrix[3].xz,way)/max(.001,length(way))*4.4+who*6.283,a=sin(ph)*.42*limb.x,hang=limb.y-position.y;
-      transformed.x+=sin(a)*hang;transformed.y+=(1.-cos(a))*hang+(limb.y>0.?abs(cos(ph))*.03:0.);`); });
+  patch(M.folk, '', '', s => { s.uniforms.poses = { value: poses }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pose;uniform sampler2D poses;')
+    .replace('#include <begin_vertex>', `vec2 way=instanceMatrix[0].xz;float ph=fract(dot(instanceMatrix[3].xz,way)/max(.001,length(way))/pose.z+dot(instanceMatrix[3].xz,vec2(-way.y,way.x))/max(.001,length(way))*7.)*8.; // out of step by how far off the line each walks: a walker's place in the list changes
+      ivec2 cell=ivec2(pose.xy);vec3 transformed=mix(texelFetch(poses,cell+ivec2(0,int(ph)),0).xyz,texelFetch(poses,cell+ivec2(0,int(ph+1.)%8),0).xyz,fract(ph));`); });
 
   /* ---------- water ---------- */
   M.river = std({ color: '#2f4a55', vertexColors: false, roughness: 0.16, metalness: 0.0 });

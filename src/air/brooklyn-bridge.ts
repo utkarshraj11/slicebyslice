@@ -22,7 +22,7 @@ type Along = (s: number, y: number, x: number) => V3;
 const P: Along = (s, y, x) => { const v = on(BRIDGE, s, -x); return [v[0], y, v[1]]; };
 
 /** A round bar as a strip that always faces the camera; from afar it fades instead of flickering (material `wire`). */
-function wire(B: Batch, a: V3, b: V3, r: number, col: Col) {
+export function wire(B: Batch, a: V3, b: V3, r: number, col: Col) {
   const q = B.buf('wire'), k = q.p.length / 3, l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
   for (const [v, side] of [[a, -1], [a, 1], [b, 1], [b, -1]] as const) { q.p.push(...v); q.n.push((b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l); q.u.push(side, r); q.c.push(...col); }
   q.i.push(k, k + 1, k + 2, k, k + 2, k + 3);

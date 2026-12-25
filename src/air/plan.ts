@@ -97,7 +97,7 @@ export const TOWNS = {
 };
 export type Town = 'manhattan' | keyof typeof TOWNS;
 export interface Block { p: Poly; zone: Zone; town: Town; name?: string }
-export type Zone = 'village' | 'nyu' | 'soho' | 'tribeca' | 'les' | 'fidi' | 'chelsea' | 'midtown' | 'hoboken' | 'riverfront' | 'dumbo' | 'park' | 'site' | 'towers';
+export type Zone = 'village' | 'nyu' | 'soho' | 'tribeca' | 'les' | 'fidi' | 'chelsea' | 'midtown' | 'hoboken' | 'riverfront' | 'dumbo' | 'park' | 'site' | 'towers' | /** round Central Park, built by uptown.ts */ 'uptown';
 
 export function plan() {
   let all: Poly[] = [ISLAND]; const streets: Street[] = [];
@@ -178,15 +178,15 @@ export function plan() {
   const north = (c: { z: number }) => c.z < -560;
   st('59th St', 20, [0, -1648], EW, north); st('110th St', 20, [0, -2350], EW, c => c.z < -1648);
   const cpark = (c: { x: number; z: number }) => c.z < -1648 && c.z > -2350 && c.x > -205 && c.x < 131;
-  for (const x of [-205, 131, -300, 232, 338]) st('Avenue', 24, [x, 0], NS, north);
+  for (const [x, up] of [[-205, 'Central Park West'], [131, 'Avenue'], [-300, 'Avenue'], [232, 'Avenue'], [338, 'Park Ave']] as const) { st('Avenue', 24, [x, 0], NS, c => north(c) && c.z > -1648); st(up, 24, [x, 0], NS, c => c.z < -1648); }
   for (const x of [-105, 29]) st('Avenue', 24, [x, 0], NS, c => north(c) && !cpark(c));
-  for (let i = 1; i < 28; i++) if (i !== 16) st('St', [3, 6, 10, 15].includes(i) ? 20 : 11, [0, -560 - i * 68], EW, c => north(c) && !cpark(c));
+  for (let i = 1; i < 28; i++) if (i !== 16 && i !== 26) st('St', [3, 6, 10, 15].includes(i) ? 20 : 11, [0, -560 - i * 68], EW, c => north(c) && !cpark(c) && (i !== 18 || c.x > -300)); // Lincoln Center lies across the 18th
   // Broadway slants from Herald Square through Times Square to Columbus Circle
   st('Broadway', 17, [29, -968], [-134, -340], c => c.z < -968 && c.z > -1308 && c.x > -105 && c.x < 29); st('Broadway', 17, [-105, -1308], [-100, -340], c => c.z < -1308 && c.z > -1648 && c.x > -205 && c.x < -105);
 
   const zone = (c: { x: number; z: number }): Zone => {
     if (c.z > 660) return 'park';
-    if (c.z < -560) return c.z < -1648 ? 'nyu' : c.z < -900 ? 'midtown' : 'chelsea';
+    if (c.z < -560) return c.z < -2400 && Math.round(c.x / 100) % 2 ? 'towers' : c.z < -2350 ? 'les' : c.z < -1648 ? 'uptown' : c.z < -900 ? 'midtown' : 'chelsea';
     if (c.z < houston(c.x)) return c.x < 17 ? 'village' : c.x < bx(c.z) ? 'nyu' : 'les';
     if (c.z < canal(c.x)) return c.x < bx(c.z) + 60 ? 'soho' : 'les';
     if (c.z < chambers(c.x)) return c.x < bx(c.z) + 60 ? 'tribeca' : 'les';
@@ -215,7 +215,7 @@ export function plan() {
     st('Old Fulton St', 18, on(DUM, 0, 0), X, any); st('Washington St', 9, on(DUM, 165, 0), X, any); st('Pearl St', 9, on(DUM, 300, 0), X, any); st('Jay St', 9, on(DUM, 346, 0), X, any);
     st('Main St', 9, on(DUM, 124, 0), X, c => O(c) > -57 && A(c) > 9 && A(c) < 160); st('Dock St', 9, on(DUM, 70, 0), X, c => O(c) > -57 && O(c) < 0 && A(c) > 9 && A(c) < 119); st('Cadman Plaza East', 9, on(DUM, 86, 0), X, c => O(c) < -113 && A(c) > 9 && A(c) < 160);
     all = all.filter(p => O(mid(p)) < 0 || A(mid(p)) > 124); put('dumbo', (a, o) => (o < -113 && a > 9 && a < 81 ? 'site' : 'dumbo'));
-    for (const [o, a0, a1, n] of [[-108, -9, 378, 'York St'], [-184, 9, 43, 'Sands St'], [-184, 67, 237, 'Sands St'], [-184, 272, 378, 'Sands St'], [37, 128, 378, 'Plymouth St']] as const) streets.push({ a: on(DUM, a0, o), b: on(DUM, a1, o), w: 10, name: n });
+    for (const [o, a0, a1, n] of [[-108, -9, 378, 'York St'], [37, 128, 378, 'Plymouth St']] as const) streets.push({ a: on(DUM, a0, o), b: on(DUM, a1, o), w: 10, name: n });
     // the Heights past the highway: brownstone rows; before it the warehouses round the foot of Old Fulton St
     all = [poly([on(HTS, 278, 52), on(HTS, 168, 52), on(HTS, 132.5, 80), on(HTS, 132.5, 158.5), on(HTS, 250, 158.5), on(HTS, 278, 120)]), poly([on(HTS, 124, 167.5), on(DUM, -9.3, -142), on(DUM, -9.3, -187), on(HTS, 207, 167.5)])];
     for (const [e, n] of [[70, 'Columbia Heights'], [114, 'Willow St'], [212, 'Henry St']] as const) st(n, 9, on(HTS, 0, e), S, any); for (const [t, n] of [[163, 'Cranberry St'], [201, 'Orange St'], [241, 'Pineapple St']] as const) st(n, 9, on(HTS, t, 0), I, any);
@@ -232,7 +232,7 @@ export function plan() {
     cut('lefferts', [['Empire Blvd', 16, line(on(PRK, 184, 80), on(PRK, 196, 300)), 0, 0], ['President St', 9, EPK, 0, -52, -999, 999], ['Montgomery St', 10, line(on(PRK, 140, 150), on(PRK, 156, 300)), 0, 0], ['Lincoln Rd', 9, PRK, 1, 239], ['Franklin Ave', 11, PRK, 0, 214, 0, 186], ['Bedford Ave', 11, PRK, 0, 268, 0, 186], ['Bedford Ave', 11, PRK, 0, 178, 186], ['Rogers Ave', 11, PRK, 0, 238, 186]]);
     cut('ocean', [['Lincoln Rd', 9, PRK, 1, 239]]);
     for (const [n, w, g, a0, a1, o] of [['Flatbush Ave', 24, FLN, 6, 184, 0], ['Flatbush Ave', 18, FLS, 4, 279, 0], ['Prospect Park West', 13, PPW, 8, 150, 0], ['Eastern Pkwy', 23, EPK, -4, 280, 0], ['Washington Ave', 14, WASH, 8, 145, 0]] as [string, number, Grid, number, number, number][]) streets.push({ a: on(g, a0, o), b: on(g, a1, o), w, name: n });
-    for (const [n, w, a, b] of [['Tillary St', 12, on(DUM, -255, -196), on(DUM, 366, -196)], ['Atlantic Ave', 14, on(DUM, -164, -273), on(DUM, 146, -273)], ['Ocean Ave', 14, on(PRK, 190, 66), on(PRK, 296, 66)], ['Parkside Ave', 12, on(PRK, 290, -250), on(PRK, 290, 282)], ['Prospect Park Southwest', 13, on(PRK, 141, -134.5), on(PRK, 197, -80.5)], ['Prospect Park Southwest', 13, on(PRK, 203, -80), on(PRK, 279, -73.5)], ['15th St', 11, on(PPW, 163, -14), on(PPW, 163, -176)]] as [string, number, [number, number], [number, number]][]) streets.push({ a, b, w, name: n });
+    for (const [n, w, a, b] of [['Tillary St', 12, on(DUM, -255, -196), on(DUM, -5, -196)], ['Tillary St', 23, on(DUM, -5, -190.5), on(DUM, 378, -190.5)], ['Atlantic Ave', 14, on(DUM, -164, -273), on(DUM, 146, -273)], ['Ocean Ave', 14, on(PRK, 190, 66), on(PRK, 296, 66)], ['Parkside Ave', 12, on(PRK, 290, -250), on(PRK, 290, 282)], ['Prospect Park Southwest', 13, on(PRK, 141, -134.5), on(PRK, 197, -80.5)], ['Prospect Park Southwest', 13, on(PRK, 203, -80), on(PRK, 279, -73.5)], ['15th St', 11, on(PPW, 163, -14), on(PPW, 163, -176)]] as [string, number, [number, number], [number, number]][]) streets.push({ a, b, w, name: n });
   }
   town('coney', MWD, [], [[95, 14, 'Avenue K']], () => 'site');
   town('caton', PRK, [[30, 8, 'Parade Place']], [], (_, o) => (o < 30 ? 'park' : 'site'));
@@ -243,7 +243,7 @@ export function plan() {
     for (const p of all) blocks.push({ p, town: 'midwood', zone: 'site' });
     for (const b of blocks.filter(q => q.town === 'midwood' || q.town === 'ditmas')) { const east = clip(b.p, ...on(MWD, 0, 60), MWD.dz, -MWD.dx, 2), west = clip(b.p, ...on(MWD, 0, 36), -MWD.dz, MWD.dx, 2); b.p = west.length > 2 ? west : east; if (west.length > 2 && east.length > 2) blocks.push({ ...b, p: east }); } // the Brighton Line runs between
     for (const [g, a0, o0, a1, o1, w, name] of [[PRK, 347, -48, 347, 76, 10, 'Caton Ave'], [MWD, 14, -136, 160, -136, 10, 'E 13th St'], [MWD, 0, -181, 0, -131, 18, 'Avenue J'], [MWD, 20, -190, 160, -190, 18, 'Coney Island Ave'], [PRK, 296, 66, 316, 66, 14, 'Ocean Ave'], [OCEAN, -90, 0, 152, 0, 18, 'Ocean Ave'], [MWD, -92, 216, 150, 216, 18, 'Ocean Ave'], [FLATBUSH, 0, 0, 150, 0, 18, 'Flatbush Ave']] as const) streets.push({ a: on(g, a0, o0), b: on(g, a1, o1), w, name }); }
-  { const a = on(DUM, -96, 0), b = on(DUM, 330, 0); streets.push({ a, b, w: 10, name: 'Water St' }); }
+  { const a = on(DUM, -96, 0), b = on(DUM, 378, 0); streets.push({ a, b, w: 10, name: 'Water St' }); } // in one piece, so that it carries traffic
   // the open spaces: whichever block holds the point
   const mark = (x: number, z: number, zone: Zone, name: string) => { const b = blocks.find(q => contains(q.p, x, z)); if (!b) throw new Error(`no block at ${name}`); b.zone = zone; b.name = name; };
   mark(131, -160, 'park', 'washington'); mark(...on(VIL, 372, 20), 'park', 'demo'); mark(70, 0, 'park', 'courts');

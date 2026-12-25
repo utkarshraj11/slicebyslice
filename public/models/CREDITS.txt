@@ -1,0 +1,45 @@
+Ready-made 3D models on this map
+
+Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+All were changed for this site: simplified, their pictures turned into plain colours, resized, some repainted.
+
+- "Statue Of Liberty" by Gravity Jack
+  https://sketchfab.com/3d-models/statue-of-liberty-84094e8d5e724b5c882cf576ca12e44e
+- "Cruise Ship" by farhad.Guli
+  https://sketchfab.com/3d-models/cruise-ship-bb782326932e4c179e34f3d6c8e36b86
+- "Yacht" by Sergei (sergeif)
+  https://sketchfab.com/3d-models/yacht-0dd451f295d049cea20c17d3ffa87ee3
+- "Sailboat" by Sergei (sergeif)
+  https://sketchfab.com/3d-models/sailboat-76d0b1e24be14d2f9a524bfce3001aeb
+- "Sailboat" by Yevhenii_D (YevheniiDubiaha)
+  https://sketchfab.com/3d-models/sailboat-84f398b362bf47b495822f529d69a696
+- "Helicopter bell" by 3DDomino
+  https://sketchfab.com/3d-models/helicopter-bell-20d80ac1480b42eb855b8136a4c411b4
+- "F-14 Tomcat" by Addison Moyer
+  https://sketchfab.com/3d-models/f-14-tomcat-8a9aac362a9b467496761bb95f8ae46f
+
+
+The people are from the Microsoft Rocketbox avatar library, simplified and posed through a recorded walk.
+https://github.com/microsoft/Microsoft-Rocketbox
+
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

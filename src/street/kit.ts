@@ -233,23 +233,24 @@ export async function loadMaterials(base: string, onProgress: (k: number) => voi
   M.cloth = std(null, { roughness: 0.95, side: THREE.DoubleSide }); patch(M.cloth, 'diffuseColor.rgb*=mix(.8,1.1,fbm(vec2(vW.x*2.,vW.y*3.)));');
   M.copper = std(plaster, { roughness: 0.7 }, 0.3); patch(M.copper, 'float s=abs(fract((vW.x+vW.z)/.55)-.5);diffuseColor.rgb*=mix(.62,1.,smoothstep(.0,.05,s))*mix(.8,1.15,fbm(vec2((vW.x+vW.z)*2.,vW.y*.6)));');
   /* Buildings too far away to model: the whole front is drawn in the shader, so every one has its own windows, trims and shops.
-     ex = seed, kind (0 tenement, 1 loft, 2 post-war, 3 tower, 4 bare side wall; + 10 for shops below), width, height; uv = metres. */
+     ex = seed, kind (0 tenement, 1 loft, 2 post-war, 3 tower, 4 bare side wall, 5 pre-war apartment house on a limestone foot, 6 its sides and back; + 10 for shops below), width, height; uv = metres. */
   const far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
   patch(far, `
-    float sd=vEx.x,W=vEx.z,H=vEx.w,shop=step(9.5,vEx.y),kd=vEx.y-shop*10.;vec2 u=vRm;vec2 aa=max(fwidth(u),vec2(.002));float a=max(aa.x,aa.y);
+    float sd=vEx.x,W=vEx.z,H=vEx.w,shop=step(9.5,vEx.y),kd=vEx.y-shop*10.,ap=step(4.5,kd),foot=ap*(1.-step(5.5,kd));kd*=1.-ap;vec2 u=vRm;vec2 aa=max(fwidth(u),vec2(.002));float a=max(aa.x,aa.y);
     float s1=h21(vec2(sd,1.3)),s2=h21(vec2(sd,7.7)),s3=h21(vec2(sd,3.9));
     vec3 wall=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.7)*mix(.86,1.08,fbm(vec2(vW.x+vW.z,vW.y*.4)*.3))*(.93+.14*vn(vec2((vW.x+vW.z)*3.,vW.y*9.)));
     vec3 trim=s1<.4?wall*1.45+.05:s1<.7?vec3(.42,.38,.31):wall*.55;vec3 c=wall;
     float gh=shop>.5?4.:0.,fh=kd<.5?3.25:kd<1.5?3.8:2.95,top=H-(kd<1.5?1.2:.7);float n=max(1.,floor((top-gh)/fh+.4));fh=(top-gh)/n;
-    float bw=kd<.5?2.1+s2*.5:kd<1.5?3.2:kd<2.5?3.1+s2:2.6;float nb=max(1.,floor(W/bw+.4));bw=W/nb;
+    float bw=ap>.5?2.9+s2*.6:kd<.5?2.1+s2*.5:kd<1.5?3.2:kd<2.5?3.1+s2:2.6;float nb=max(1.,floor(W/bw+.4));bw=W/nb;
     vec2 g=vec2(u.x/bw,(u.y-gh)/fh),id=floor(g),q=(fract(g)-.5)*vec2(bw,fh);float in0=step(gh,u.y)*step(u.y,top)*step(0.,u.x)*step(u.x,W);
     vec2 ws=kd<.5?vec2(.5,.88):kd<1.5?vec2(1.2,1.25):kd<2.5?vec2(.95,.72):vec2(1.05,1.);
-    float bare=kd>3.5?step(.8,h21(vec2(id.x,sd)))*step(.35,h21(id+sd)):1.;ws*=kd>3.5?vec2(.45,.6):vec2(1.);
+    float bare=kd>3.5?step(.8,h21(vec2(id.x,sd)))*step(.35,h21(id+sd)):1.;ws*=kd>3.5?vec2(.45,.6):vec2(1.);if(ap>.5&&h21(vec2(min(id.x,nb-1.-id.x),sd))<.45)q.x=abs(q.x)-.62;
+    float y3=gh+3.*fh,lime=foot*(1.-step(y3,u.y));if(lime>.5)c=mix(vec3(.6,.53,.42),wall,.25)*(1.-.22*bar2(fract(u.y/.8),.09,aa.y/.8)*step(gh,u.y));if(ap>.5)trim=mix(vec3(.55,.48,.38),wall,.45);
     float hd=h21(id+sd*3.1),e=max(abs(q.x)-ws.x,abs(q.y)-ws.y);float win=(1.-smoothstep(-a,a,e))*in0*bare;
     float lx=1.-smoothstep(ws.x+.1-aa.x,ws.x+.1+aa.x,abs(q.x));
     float lint=lx*(smoothstep(ws.y-aa.y,ws.y+aa.y,q.y)*(1.-smoothstep(ws.y+.24-aa.y,ws.y+.24+aa.y,q.y))+smoothstep(-ws.y-.14-aa.y,-ws.y-.14+aa.y,q.y)*(1.-smoothstep(-ws.y-aa.y,-ws.y+aa.y,q.y)))*in0*bare*(kd<1.5||kd>3.5?1.:.35);
     c=mix(c,trim,lint);
-    if(kd<1.5&&s3>.4)c=mix(c,trim,(1.-smoothstep(.09,.09+aa.y,abs(q.y+fh*.5-.1)))*in0*.8);
+    if(ap>.5)c=mix(c,vec3(.6,.54,.44),foot*max(bar2(u.y-y3+.25,.5,aa.y),bar2(u.y-top+2.*fh+.2,.35,aa.y)));else if(kd<1.5&&s3>.4)c=mix(c,trim,(1.-smoothstep(.09,.09+aa.y,abs(q.y+fh*.5-.1)))*in0*.8);
     if(kd<1.5){c=mix(c,trim*.8,smoothstep(top+.2-aa.y,top+.2+aa.y,u.y));c*=mix(1.,.62,smoothstep(top-.5,top+.15,u.y)*(1.-step(top+.2,u.y)));}
     vec3 gl=mix(vec3(.035,.045,.055),vec3(.09,.12,.15),smoothstep(-ws.y,ws.y,q.y)*(.4+.6*hd));
     float bl=step(.45,hd)*step(ws.y-2.*ws.y*(.15+.6*fract(hd*7.3)),q.y);gl=mix(gl,vec3(.5,.47,.41)*(.7+.4*fract(hd*13.)),bl*.8);gl=mix(gl,vec3(.8,.55,.28),step(.93,hd)*(1.-bl)*.7);
@@ -262,7 +263,7 @@ export async function loadMaterials(base: string, onProgress: (k: number) => voi
       c=u.y>3.75?trim:u.y>3.05?mix(sg,vec3(.75,.7,.6)*step(.2,h1)+.03,step(abs(u.y-3.4),.13)*step(abs(x-sw*.5),sw*.28)*step(.3,h21(vec2(floor(x*5.),k+sd)))*.8):gs;c=mix(c,wall,1.-smoothstep(.2,.2+aa.x,min(x,sw-x)));win=u.y<3.05?.8:0.;}
     diffuseColor.rgb=c*mix(.68,1.,smoothstep(0.,1.4,u.y));vWin=win;`, 'roughnessFactor=mix(roughnessFactor,.12,vWin*.85);', s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ex;varying vec4 vEx;varying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEx=ex;vRm=uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vEx;varying vec2 vRm;float vWin=0.;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vEx;varying vec2 vRm;float vWin=0.;float bar2(float x,float w,float a){return smoothstep(-a,a,x)-smoothstep(w-a,w+a,x);}');
   }); M.far = far;
   return { M, sky };
 }

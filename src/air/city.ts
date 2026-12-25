@@ -11,8 +11,11 @@ import { cityTree, foliageMaterials, plantTrees, type TreeAt } from '../street/t
 import { PLACES } from '../data/places';
 import { ROWS } from '../data/rows';
 import type { Dir } from '../compass';
-import { BPC, BRIDGE, DUM, HOB, ISLAND, MWD, SHORE, TOWNS, VIL, WALL, area, clip, contains, grow, inset, lots, mid, on, plan, poly, randomFor, rect, ring, type Block, type Grid, type Poly, type Street, type Town, type Zone, NEW } from './plan';
+import { BPC, BRIDGE, DUM, HOB, ISLAND, MWD, SHORE, TOWNS, VIL, WALL, area, clip, contains, grow, inset, lots, mid, on, plan, poly, randomFor, rect, ring, type Block, type Grid, type Poly, type Town, type Zone, NEW } from './plan';
 import { landmarks, SITES } from './landmarks';
+import { STROLL } from './piers';
+import { central, WALKS } from './central';
+import { RIVERSIDE, paint, paintToRiver, pave, place, road, roads, toRiver } from './roads';
 import { shores } from './shores';
 import { dumbo } from './dumbo';
 import { prospect } from './prospect';
@@ -20,10 +23,12 @@ import { midwood } from './midwood';
 import { crossing } from './brooklyn-bridge';
 import { clouds } from './clouds';
 import { towns } from './towns';
+import { uptown } from './uptown';
 import { hoboken } from './hoboken';
 import { newport } from './newport';
 import { riverwalk } from './riverwalk';
 import { haze } from './mats';
+import type { Models, People } from './models';
 
 const box2lot = (p: Poly, h: number, y = 1900): Lot => ({ p: p.map(q => [q.x, q.z]), h, y, box: [Math.min(...p.map(q => q.x)), Math.min(...p.map(q => q.z)), Math.max(...p.map(q => q.x)), Math.max(...p.map(q => q.z))] });
 const pts = (p: Poly) => p.map(q => [q.x, q.z] as const);
@@ -70,13 +75,13 @@ const zoneWalls = (z: Zone) => WALLS[z === 'village' || z === 'nyu' || z === 'le
 
 /* ---------- what stands on a roof ---------- */
 /** A wooden water tank on its iron legs. */
-function tank(B: Batch, x: number, y: number, z: number, k = 1, legs = 3) {
+export function tank(B: Batch, x: number, y: number, z: number, k = 1, legs = 3) {
   const w = hex('#6f523a'), d = hex('#2b2826'), f: Frame = { x, y, z, rx: 1, rz: 0 };
   for (const [a, b] of [[-1.1, -1.1], [1.1, -1.1], [1.1, 1.1], [-1.1, 1.1]]) B.box('iron', f, a * k - 0.09, 0, b * k - 0.09, a * k + 0.09, legs, b * k + 0.09, d);
   B.box('iron', f, -1.35 * k, legs - 0.15, -1.35 * k, 1.35 * k, legs, 1.35 * k, d); B.lathe('matte', x, y + legs, z, [[1.75 * k, 0], [1.68 * k, 3.3 * k]], 12, w); B.lathe('matte', x, y + legs + 3.3 * k, z, [[1.95 * k, 0], [0.05, 1.2 * k]], 12, d);
 }
 /** Parapet, bulkhead, chimneys, condensers, skylights, vents; more on a bigger roof. */
-function rooftop(B: Batch, p: Poly, h: number, wall: Col, R: () => number, tall: boolean) {
+export function rooftop(B: Batch, p: Poly, h: number, wall: Col, R: () => number, tall: boolean) {
   const Y = h - 0.7, col = hex(pick(WALLS.roof, R)); roof(B, p, Y, col);
   p.forEach((_, i) => { const [f, L] = wallOf(p, i); if (L < 0.4) return; B.quad('trim', at(f, L, Y, -0.3), at(f, 0, Y, -0.3), at(f, 0, h, -0.3), at(f, L, h, -0.3), shade(wall, 0.8)); B.quad('trim', at(f, 0, h, 0), at(f, L, h, 0), at(f, L, h, -0.3), at(f, 0, h, -0.3), hex('#b3aca0')); });
   let L = 0, k = 0; p.forEach((_, i) => { const l = wallOf(p, i)[1]; if (l > L) { L = l; k = i; } });
@@ -108,8 +113,10 @@ function escape(B: Batch, f: Frame, x: number, h: number, fh: number) {
 /** A tower: storeys drawn by the `tower` material, optional setbacks [height share, metres in], and plant on the roof. */
 export function tower(B: Batch, p: Poly, h: number, kind: number, col: Col, R: () => number, steps: [number, number][] = [], y0 = 0) {
   let q = p, y = y0; const sd = R() * 90, top = hex(pick(WALLS.roof, R));
-  for (const [k, d] of [...steps, [1, 0] as [number, number]]) { const y1 = y0 + (h - y0) * k; walls(B, q, y, y1, 'tower', kind, col, sd); y = y1; const n = d ? inset(q, d) : []; roof(B, q, y - 0.5, top); if (!d || n.length < 3) break; q = n; }
-  const m = inset(q, Math.sqrt(area(q)) * 0.2); if (m.length > 2) { solid(B, 'plaster', m, y - 0.6, y + 4.5, shade(col, 0.75), top); const c = mid(m); if (kind === 1 && R() < 0.5 && c.z > -700) tank(B, c.x, y + 4.5, c.z, 1.2, 2.5); else B.box('matte', { x: c.x, y: y + 4.5, z: c.z, rx: 1, rz: 0 }, -2, 0, -1.5, 2, 1.8, 1.5, hex('#9c9c99')); }
+  for (const [k, d] of [...steps, [1, 0] as [number, number]]) { const y1 = y0 + (h - y0) * k; walls(B, q, y, y1, 'tower', kind, col, sd); y = y1; if (kind === 1 || kind === 3) q.forEach((_, i) => { const [f, L] = wallOf(q, i); if (L > 3) B.box('trim', f, -0.4, y - 0.9, -0.3, L + 0.4, y + 0.3, 0.5, shade(col, 1.06), false); }); const n = d ? inset(q, d) : []; roof(B, q, y - 0.5, top); if (!d || n.length < 3) break; q = n; }
+  const m = inset(q, Math.sqrt(area(q)) * 0.2); if (m.length > 2) { solid(B, 'plaster', m, y - 0.6, y + 4.5, shade(col, 0.75), top); const c = mid(m); if (kind === 1 && R() < 0.5) tank(B, c.x, y + 4.5, c.z, 1.2, 2.5); else B.box('matte', { x: c.x, y: y + 4.5, z: c.z, rx: 1, rz: 0 }, -2, 0, -1.5, 2, 1.8, 1.5, hex('#9c9c99'));
+    const Q = rng(Math.round(c.x * 7 + c.z * 13)), [e] = wallOf(q, 0), in1 = inset(q, 2.6); // machinery round the bulkhead
+    for (let i = 0, n = 4 + area(q) / 110; i < n && in1.length; i++) { const a = in1[Math.floor(Q() * in1.length)], b = in1[Math.floor(Q() * in1.length)], t = Q(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (contains(m, x, z)) continue; const f: Frame = { x, y: y - 0.5, z, rx: e.rx, rz: e.rz }, w = 0.8 + Q() * 1.4; B.box('matte', f, -w, 0, -w * 0.7, w, 1.2 + Q() * 1.6, w * 0.7, hex(pick(['#a9a9a6', '#8d9092', '#b9bab8', '#6f6e6d', '#8b6f52'], Q))); } }
   return q;
 }
 
@@ -128,7 +135,7 @@ const storeys = (Z: Zone, R: () => number, big: boolean, part = ''): [number, nu
   return q < 0.2 ? [16 + R() * 14, 3.3, 2] : q < 0.6 ? [8 + R() * 7, 3.7, 1] : [5 + R() * 3, 3.4, 0];
 };
 interface Near { x: number; z: number; r: number }
-function house(B: Batch, S: Signs, p: Poly, Z: Zone, R: () => number, near: Near[], far: boolean) {
+export function house(B: Batch, S: Signs, p: Poly, Z: Zone, R: () => number, near: Near[], far: boolean) {
   const A = area(p), part = Z === 'hoboken' ? quarter(p) : '', [n, fh, look] = storeys(Z, R, A > 160, part), h = Math.floor(n) * fh + 1.2, hue = pick(part === 'new' && look === 1 ? WALLS.uptown.slice(0, 5) : look === 2 && R() < 0.6 ? [...WALLS.stone, '#e6e2d8', '#8a4e3c'] : part === 'new' ? WALLS.uptown : zoneWalls(Z), R), wall = shade(hex(hue), 0.9 + R() * 0.2);
   if (look === 2 && R() < (part ? 0.05 : 0.22)) { tower(B, inset(p, 1).length ? inset(p, 1) : p, h, R() < 0.6 ? 0 : 2, hex(pick(WALLS.glass, R)), R); return h; }
   const close = (i: number) => { const a = p[i], b = p[(i + 1) % p.length], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2; return a.s === 1 && near.some(q => Math.hypot(q.x - x, q.z - z) < q.r); };
@@ -197,19 +204,8 @@ function subtract(p: Poly, q: Poly): Poly[] {
   return rest.length > 2 && area(rest) > 1 ? out : [p];
 }
 
-/* ---------- streets ---------- */
-interface Lane { a: [number, number]; b: [number, number]; w: number; name: string; x0: boolean; x1: boolean }
-/** Streets were cut one after another, so split each where later ones meet it. */
-function lanes(st: Street[]): Lane[] {
-  return st.flatMap(s => {
-    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L, gaps: [number, number][] = [];
-    for (const o of st) if (o !== s) for (const e of [o.a, o.b]) { const t = (e[0] - s.a[0]) * dx + (e[1] - s.a[1]) * dz, d = Math.abs((e[0] - s.a[0]) * dz - (e[1] - s.a[1]) * dx); if (d < s.w / 2 + 2 && t > 1 && t < L - 1) { const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]), k = o.w / 2 / Math.max(0.5, Math.abs(((o.b[0] - o.a[0]) * dz - (o.b[1] - o.a[1]) * dx) / l)); gaps.push([t - k, t + k]); } }
-    const meets = (e: readonly [number, number]) => st.some(o => { if (o === s) return false; const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]), ox = (o.b[0] - o.a[0]) / l, oz = (o.b[1] - o.a[1]) / l, t = (e[0] - o.a[0]) * ox + (e[1] - o.a[1]) * oz; return t > 1 && t < l - 1 && Math.abs((e[0] - o.a[0]) * oz - (e[1] - o.a[1]) * ox) < o.w / 2 + 2 && Math.abs(ox * dx + oz * dz) < 0.8; });
-    gaps.sort((p, q) => p[0] - q[0]); const out: Lane[] = []; let t = 0, x0 = meets(s.a);
-    const put = (a: number, b: number, x1: boolean) => { if (b - a > 6) out.push({ a: [s.a[0] + dx * a, s.a[1] + dz * a], b: [s.a[0] + dx * b, s.a[1] + dz * b], w: s.w, name: s.name, x0, x1 }); };
-    for (const [a, b] of gaps) { if (a > t) put(t, a, true); if (b > t) { t = b; x0 = true; } } put(t, L, meets(s.b)); return out;
-  });
-}
+/** How far from a block's corner its kerb starts to turn. */
+const round = (p: Poly, i: number) => { const a = p[(i + p.length - 1) % p.length], b = p[i], c = p[(i + 1) % p.length]; return Math.min(3.2, Math.hypot(a.x - b.x, a.z - b.z) / 3, Math.hypot(c.x - b.x, c.z - b.z) / 3); };
 
 /** Many copies of one shape, each with its own place, size and tint. */
 function scatter(geo: THREE.BufferGeometry, mat: THREE.Material, list: Item[], cast = true) {
@@ -241,52 +237,41 @@ function crown(detail: number, blobs: number, seed: number) {
   B.tube('t', [0, 0, 0], [0, 4.6, 0], 0.22, 0.16, 5, [1, 1, 1]); const t = B.buf('t'); for (const i of t.i) { P.push(t.p[i * 3], t.p[i * 3 + 1], t.p[i * 3 + 2]); N.push(t.n[i * 3], t.n[i * 3 + 1], t.n[i * 3 + 2]); C.push(0.55, 0.42, 0.5); }
   const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), 3)); return g.scale(1.1, 1.25, 1.1).translate(0, -1.3, 0); // the outline of a leafy tree (cityTree), which takes over close by
 }
-/** A walker facing +x. `limb` (see `folk` in mats.ts) says how each part swings and what colours it. */
-function person() {
-  const B = new Batch({}), f: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, W: Col = [1, 1, 1], limb: number[] = [], b = B.buf('c'), as = (swing: number, from: number, tint: number, deep = 1) => { for (let i = limb.length; i < b.p.length; i += 3) { limb.push(swing, from, tint); b.p[i] *= deep; } };
-  B.lathe('c', 0, 0.01, 0, [[0.3, 0], [0, 0]], 10, [0.05, 0.05, 0.055]); as(0, 0, 0); // its own dark patch of ground
-  for (const s of [-1, 1]) {
-    B.box('c', f, -0.08, 0, s * 0.1 - 0.05, 0.18, 0.09, s * 0.1 + 0.05, [0.03, 0.028, 0.027]); as(s, 0.9, 0); B.tube('c', [0, 0.07, s * 0.1], [0, 0.9, s * 0.09], 0.055, 0.09, 6, W); as(s, 0.9, 2);
-    B.tube('c', [0.03, 0.92, s * 0.25], [0, 1.43, s * 0.19], 0.042, 0.055, 5, W); as(-s, 1.43, 1); B.box('c', f, 0, 0.82, s * 0.25 - 0.03, 0.06, 0.93, s * 0.25 + 0.03, W); as(-s, 1.43, 3);
-  }
-  B.lathe('c', 0, 0, 0, [[0.19, 0.74], [0.175, 1.0], [0.18, 1.12], [0.215, 1.36], [0.17, 1.46], [0.05, 1.5]], 8, W); as(0, 1, 1, 0.66);
-  B.lathe('c', 0.01, 0, 0, [[0.05, 1.46], [0.055, 1.55], [0.095, 1.61], [0.1, 1.7], [0.06, 1.8]], 7, W); as(0, 1, 3); B.lathe('c', -0.012, 0, 0, [[0.108, 1.66], [0.112, 1.74], [0.075, 1.82], [0, 1.84]], 7, [0.16, 0.13, 0.12]); as(0, 1, 3);
-  return plain(b).setAttribute('limb', new THREE.BufferAttribute(new Float32Array(limb), 3));
-}
-const plain = (b: { p: number[]; n: number[]; c: number[]; i: number[] }) => { const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', b.p], ['normal', b.n], ['color', b.c]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), 3)); g.setIndex(b.i); return g; };
 const PAINTS = ['#e9e8e4', '#e9e8e4', '#c9cbcc', '#8d9296', '#45494d', '#1d1f22', '#1d1f22', '#2b3b55', '#7a1f1f', '#4d5b49', '#b9b2a2'].map(hex), TAXI = hex('#eaa914'), VANS = ['#e9e8e4', '#d8d9d8', '#e4e0d2', '#7d8b96', '#3c4f6b', '#8a3a2c'].map(hex);
-const COATS = ['#4a505e', '#5b6b85', '#a8433c', '#d9d4c8', '#6d7f62', '#a98660', '#3a3c42', '#c7c9cd', '#c0573a', '#d8b04a'];
 
 /* ---------- everything ---------- */
 type XY = readonly [number, number];
-interface Traffic { mesh: THREE.InstancedMesh; /** height of what they go on */ y: number; /** metres over which they appear and vanish at a street's end */ ramp: number; cars: { l: { x: number; z: number; dx: number; dz: number; L: number }; t: number; v: number; o: number }[] }
+interface Traffic { mesh: THREE.InstancedMesh; /** what stands in for it close to the camera */ near?: THREE.InstancedMesh; /** height of what they go on */ y: number; /** metres over which they appear and vanish at a street's end */ ramp: number; cars: { l: { x: number; z: number; dx: number; dz: number; L: number }; t: number; v: number; o: number }[] }
 export interface City { root: THREE.Group; /** detail drawn only from low down, and what stands in for it from far up */ low: THREE.Group; high: THREE.Group; spots: Record<string, Spot>; /** what stands in the way of a pizzeria's front */ cut: Record<string, THREE.Group>; traffic: Traffic[]; /** what has a plain and a detailed version */ lod: Lod[]; /** trains */ movers: { o: THREE.Object3D; a: XY; b: XY; t: number; v: number }[]; /** put the boats where they are at a time */ sail(t: number): void; trees: THREE.MeshStandardMaterial }
 
-export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k: number) => Promise<void>): Promise<City> {
-  const root = new THREE.Group(), { blocks, streets } = plan(), area4 = Object.fromEntries(['ground', 'north', 'uptown', 'west', 'east', 'south', ...Object.keys(TOWNS), ...PLACES.map(p => 'pins-' + p.hood)].map(k => [k, new Batch(TILE)])); // one mesh a material in each, so what is off screen is not drawn
+export async function buildCity(M: Mats['M'], models: Models, folk: People, S: Signs, phone: boolean, tick: (k: number) => Promise<void>): Promise<City> {
+  const root = new THREE.Group(), { blocks, streets } = plan(), area4 = Object.fromEntries(['ground', 'north', 'uptown', 'parkwest', 'parkeast', 'stoops', 'west', 'east', 'south', ...Object.keys(TOWNS), ...PLACES.map(p => 'pins-' + p.hood)].map(k => [k, new Batch(TILE)])); // one mesh a material in each, so what is off screen is not drawn
   const G = area4.ground, spots: Record<string, Spot> = {}, cutB: Record<string, Batch> = {}, leafy: { x: number; z: number; c: Col; s: number }[] = [], fine: TreeAt[] = [];
-  const greens = ['#567a37', '#62833c', '#4b7033', '#6e8a41', '#66803e', '#7d8c46'].map(hex), PAVE = hex('#b4b0a7'), LAWN = hex('#5d7440'), FLAG = hex('#a8a49b'), PIT = hex('#3a2e22'), PAD = hex('#8a4636'), LINE = hex('#d9d6cc'), YELLOW = hex('#c9a043');
-  const zoneBatch = (t: Town, c: { x: number; z: number }) => (t !== 'manhattan' ? area4[t] : c.z < -1040 ? area4.uptown : c.z < -560 ? area4.north : c.z > 300 ? area4.south : c.x < 17 ? area4.west : area4.east);
+  const greens = ['#567a37', '#62833c', '#4b7033', '#6e8a41', '#66803e', '#7d8c46'].map(hex), PAVE = hex('#b4b0a7'), LAWN = hex('#5d7440'), FLAG = hex('#a8a49b'), PIT = hex('#3a2e22'), LINE = hex('#d9d6cc'), YELLOW = hex('#c9a043');
+  const zoneBatch = (t: Town, c: { x: number; z: number }) => (t !== 'manhattan' ? area4[t] : c.z < -1648 ? (c.x < -36 ? area4.parkwest : area4.parkeast) : c.z < -1040 ? area4.uptown : c.z < -560 ? area4.north : c.z > 300 ? area4.south : c.x < 17 ? area4.west : area4.east);
   // hand-placed buildings that reach a planted kerb or lawn: no tree may stand in them
   const built = ([[HOB, -164, -78, 113, 118], [HOB, -562, -419, 113, 118], [NEW, 12, 29, -76, -54], [NEW, 22, 30, -110, -92], [NEW, 180, 201, -263, -257], [NEW, 205, 319, -263, -221], [NEW, 273, 281, -216, -210], [NEW, 210, 225, -56, -33], [NEW, 222, 239, -76, -56],
     [NEW, 248, 272, -57, -32], [NEW, 28, 53, -4, 28], [NEW, 70, 85, -56, -44]] as [Grid, number, number, number, number][]).map(q => rect(...q)), inside = (x: number, z: number) => x < -700 && built.some(q => contains(q, x, z));
   const tree = (x: number, z: number, s: number, R: () => number) => { if (inside(x, z)) return; if (Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 95)) fine.push({ x, z, y: 0.1, dbh: 4 + s * 7, far: true, form: R() < 0.5 ? 1 : 2, tint: 'green' }); else leafy.push({ x, z, c: pick(greens, R), s: s * (0.9 + R() * 0.3) }); };
   const row0: Record<string, ReturnType<typeof row>> = {}; trade = 0; for (const id in FRONTS) { row0[id] = row(area4['pins-' + PLACES.find(p => p.id === id)!.hood], S, id); spots[id] = row0[id].spot; cutB[id] = new Batch(TILE); }
   /** Whether a spot is seen from close enough for kerbs, cornices and street trees. */
-  const detail = (t: Town, x: number, z: number) => t !== 'manhattan' || z > -800 || Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 260);
+  const detail = (t: Town, x: number, z: number) => t !== 'manhattan' || z > -800 || !phone || Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 260);
   const near = Object.values(spots).map(q => ({ x: q.pos.x, z: q.pos.z, r: phone ? 24 : 46 }));
   /** Whether something this tall over this footprint would hide a front from the camera that shows it. */
   const hides = (p: Poly, h: number) => { const c = mid(p); return Object.keys(spots).find(id => { const s = spots[id]; if (Math.hypot(s.pos.x - c.x, s.pos.z - c.z) > 110) return false;
     for (const k of [-0.5, 0, 0.5]) for (let w = FRONTS[id].clear ?? 0.3, a = -w; a <= w + 0.01; a += 0.1) for (let t = 3; t < 100; t += 2.5) { if (h < 1 + t * 0.5) break; const e = s.theta + a, x = s.pos.x - s.n[1] * -k * 12 + Math.sin(e) * t, z = s.pos.z + s.n[0] * -k * 12 + Math.cos(e) * t; if (contains(p, x, z)) return true; } return false; }); };
 
   /* ground: roadway, blocks, the shore round the island */
+  const river = toRiver(streets, blocks);
   roof(G, grow(ISLAND, 33), 0, hex('#77787a'), 'road'); const quay = grow(ISLAND, SHORE); roof(G, quay, -0.12, PAVE, 'pave');
   quay.forEach((_, i) => { const [f, L] = wallOf(quay, i); G.face('concrete', f, 0, -6, L, -0.1, 0, hex('#8b867c')); });
-  { const a = grow(ISLAND, 36), b = grow(ISLAND, 50); a.forEach((p, i) => { const j = (i + 1) % a.length; if (p.z < -1500 && a[j].z < -1500) return; G.quad('lawn', [p.x, 0.08, p.z], [a[j].x, 0.08, a[j].z], [b[j].x, 0.08, b[j].z], [b[i].x, 0.08, b[i].z], LAWN); });
-    const R = rng(21); for (const d of [14.5, 38, 46]) { const e = grow(ISLAND, d); e.forEach((p, i) => { const q = e[(i + 1) % e.length], L = Math.hypot(q.x - p.x, q.z - p.z); for (let t = 5; t < L; t += 9 + R() * 5) { const x = p.x + ((q.x - p.x) * t) / L, z = p.z + ((q.z - p.z) * t) / L; if (z > -1700 && R() < 0.7) leafy.push({ x: x + (R() - 0.5) * 2, z: z + (R() - 0.5) * 2, c: pick(greens, R), s: 0.6 + R() * 0.35 }); } }); }
-    for (const d of [7.5, 21.5]) grow(ISLAND, d).forEach((p, i, e) => { const q = e[(i + 1) % e.length], L = Math.hypot(q.x - p.x, q.z - p.z); for (let t = 0; t < L; t += 12) if (p.z + ((q.z - p.z) * t) / L > -1700) strip(G, 'paint2', [p.x + ((q.x - p.x) * t) / L, p.z + ((q.z - p.z) * t) / L], [p.x + ((q.x - p.x) * (t + 4)) / L, p.z + ((q.z - p.z) * (t + 4)) / L], 0.25, 0.03, LINE); });
-    grow(ISLAND, 14.5).forEach((p, i, e) => { const q = e[(i + 1) % e.length]; if (Math.max(p.z, q.z) > -1700) strip(G, 'lawn', [p.x, p.z], [q.x, q.z], 2.6, 0.12, LAWN); }); }
-  for (const p of BPC) { const g = grow(p, 7); roof(G, g, 0.05, PAVE, 'pave'); g.forEach((_, i) => { const [f, L] = wallOf(g, i); G.face('concrete', f, 0, -6, L, 0.05, 0, hex('#8b867c')); }); }
+  { const a = grow(ISLAND, 38), b = grow(ISLAND, 50); a.forEach((p, i) => { const j = (i + 1) % a.length; if (p.z < -1500 && a[j].z < -1500) return; G.quad('lawn', [p.x, 0.08, p.z], [a[j].x, 0.08, a[j].z], [b[j].x, 0.08, b[j].z], [b[i].x, 0.08, b[i].z], LAWN); });
+    const R = rng(21); for (const d of [14.5, 40.5, 47]) { const e = grow(ISLAND, d); e.forEach((p, i) => { const q = e[(i + 1) % e.length], L = Math.hypot(q.x - p.x, q.z - p.z); for (let t = 5; t < L; t += (9 + R() * 5) * (p.x + q.x < 0 && Math.abs(p.z + ((q.z - p.z) * t) / L + 2160) < 290 ? 0.55 : 1)) { const x = p.x + ((q.x - p.x) * t) / L, z = p.z + ((q.z - p.z) * t) / L; if (z > -2450 && R() < 0.7 && !river.some(c => Math.hypot(x - c.a[0], z - c.a[1]) < 60 && Math.abs((x - c.a[0]) * c.dx + (z - c.a[1]) * c.dz) < 3.5)) leafy.push({ x: x + (R() - 0.5) * 2, z: z + (R() - 0.5) * 2, c: pick(greens, R), s: 0.6 + R() * 0.35 }); } }); }
+    const along = (d: number, w: number, m: string, y: number, c: Col, every = 0) => grow(ISLAND, d).forEach((p, i, e) => { const q = e[(i + 1) % e.length], L = Math.hypot(q.x - p.x, q.z - p.z), P = (t: number): XY => [p.x + ((q.x - p.x) * t) / L, p.z + ((q.z - p.z) * t) / L]; if (Math.max(p.z, q.z) < -2450) return; if (!every) strip(G, m, P(0), P(L), w, y, c); else for (let t = 0; t < L; t += every) strip(G, m, P(t), P(t + every / 3), w, y, c); });
+    for (const d of [4.6, 8.4, 20.1, 23.7, 27.3]) along(d, 0.18, 'paint2', 0.03, LINE, 9); for (const d of [0.8, 30.9]) along(d, 0.14, 'paint2', 0.03, LINE); for (const d of [12.3, 16.6]) along(d, 0.14, 'paint2', 0.03, YELLOW);
+    along(35.6, 4.4, 'road', 0.05, hex('#6f7072')); along(35.6, 0.14, 'paint2', 0.09, YELLOW, 6); along(54, 8, 'pave', 0.06, PAVE); // the bicycle path beside the road, the promenade at the water
+    grow(ISLAND, 14.5).forEach((p, i, e) => { const q = e[(i + 1) % e.length]; if (Math.max(p.z, q.z) > -2450) strip(G, 'lawn', [p.x, p.z], [q.x, q.z], 2.6, 0.12, LAWN); }); }
+  for (const p of BPC) { const g = grow(p, 7), y = -0.06; /* under the bicycle path, which it reaches */ roof(G, g, y, PAVE, 'pave'); g.forEach((_, i) => { const [f, L] = wallOf(g, i); G.face('concrete', f, 0, -6, L, y, 0, hex('#8b867c')); }); }
   for (const t of Object.values(TOWNS)) roof(G, grow(t, 8), 0, hex('#77787a'), 'road');
   await tick(0.05);
 
@@ -295,11 +280,15 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
   const rest: { p: Poly; b: Block }[] = [];
   for (const b of blocks) {
     const R = randomFor(b.p), c = mid(b.p), isPark = b.zone === 'park', q = inset(b.p, 3), flags = q.length === b.p.length, [col, m] = isPark ? [LAWN, 'lawn'] : [PAVE, 'pave']; roof(G, flags ? q : b.p, 0.15, col, m);
-    if (flags) b.p.forEach((v, i) => { const [f, L] = wallOf(b.p, i), j = (i + 1) % q.length, u = 1.5 * Math.round(Math.abs(v.x + v.z)), along = (p: { x: number; z: number }) => u + (p.x - f.x) * f.rx + (p.z - f.z) * f.rz; G.quad(v.s === 2 ? m : 'flag', at(f, 0, 0.15, 0), at(f, L, 0.15, 0), [q[i].x, 0.15, q[i].z], [q[j].x, 0.15, q[j].z], v.s === 2 ? col : FLAG, [u, 0, u + L, 0, along(q[i]), 3, along(q[j]), 3]); }); // the pavement along each street front, mitred at the corners
+    if (flags) b.p.forEach((v, i) => { // the pavement along each street front, its corners rounded; at the back only a plain strip
+      const [f, L] = wallOf(b.p, i), n = q.length, j = (i + 1) % n, h = (i + n - 1) % n, u = 1.5 * Math.round(Math.abs(v.x + v.z)), street = v.s !== 2, r0 = street && b.p[j].s !== 2 ? round(b.p, j) : 0, r1 = street && b.p[h].s !== 2 ? round(b.p, i) : 0, along = (p: { x: number; z: number }) => u + (p.x - f.x) * f.rx + (p.z - f.z) * f.rz;
+      G.quad(street ? 'flag' : m, at(f, r0, 0.15, 0), at(f, L - r1, 0.15, 0), [q[i].x, 0.15, q[i].z], [q[j].x, 0.15, q[j].z], street ? FLAG : col, [u + r0, 0, u + L - r1, 0, along(q[i]), 3, along(q[j]), 3]);
+      if (!r1) return; const [g] = wallOf(b.p, h), A = at(f, L - r1, 0, 0), C = at(g, r1, 0, 0), K = [b.p[i].x, 0, b.p[i].z], arc = Array.from({ length: 5 }, (_, k) => { const t = k / 4, w = [(1 - t) ** 2, 2 * t * (1 - t), t * t]; return [0, 2].map(c => w[0] * A[c] + w[1] * K[c] + w[2] * C[c]); });
+      for (let k = 0; k < 4; k++) { const [x0, z0] = arc[k], [x1, z1] = arc[k + 1], l = Math.hypot(x1 - x0, z1 - z0); G.quad('flag', [x0, 0.15, z0], [x1, 0.15, z1], [q[i].x, 0.15, q[i].z], [q[i].x, 0.15, q[i].z], FLAG, [u + k * l, 0, u + k * l + l, 0, u + k * l, 3, u + k * l, 3]); G.quad('pave', [x0, 0, z0], [x1, 0, z1], [x1, 0.15, z1], [x0, 0.15, z0], hex('#9a958b')); } });
     else if (isPark) { b.p.forEach((_, i) => { const [f, L] = wallOf(b.p, i); G.quad('pave', at(f, 0, 0.2, 0), at(f, L, 0.2, 0), at(f, L, 0.2, -4), at(f, 0, 0.2, -4), PAVE); }); }
-    if (detail(b.town, c.x, c.z)) b.p.forEach((v, i) => { if (v.s === 2) return; const [f, L] = wallOf(b.p, i); G.face('pave', f, 0, 0, L, 0.15, 0, hex('#9a958b')); // kerb (casts no shadow: on something this low it only shows as a ragged edge), street trees
-      for (let t = 4 + R() * 5; t < L - 4; t += 8 + R() * 7) if (R() < (b.zone === 'fidi' ? 0.16 : b.zone === 'soho' || b.zone === 'tribeca' ? 0.2 : b.zone === 'midtown' || b.zone === 'dumbo' ? 0.25 : b.zone === 'village' || b.zone === 'hoboken' ? 0.78 : 0.45)) { const q = at(f, t, 0, -0.9); if (!Object.values(spots).some(s => Math.hypot(s.pos.x - q[0], s.pos.z - q[2]) < 17)) { tree(q[0], q[2], 0.5 + R() * 0.4, R); if (!inside(q[0], q[2])) { const a = at(f, t - 0.8, 0, -0.9), e = at(f, t + 0.8, 0, -0.9); strip(G, 'paint2', [a[0], a[2]], [e[0], e[2]], 1.2, 0.17, PIT); } } } });
-    if (isPark || b.zone === 'site') continue;
+    if (detail(b.town, c.x, c.z)) b.p.forEach((v, i) => { if (v.s === 2) return; const [f, L] = wallOf(b.p, i), n = b.p.length, r = (k: number, e: number) => (flags && b.p[e].s !== 2 ? round(b.p, k) : 0); G.face('pave', f, r((i + 1) % n, (i + 1) % n), 0, L - r(i, (i + n - 1) % n), 0.15, 0, hex('#9a958b')); // kerb (casts no shadow: on something this low it only shows as a ragged edge), street trees
+      for (let t = 4 + R() * 5; t < L - 4; t += 8 + R() * 7) if (R() < (b.zone === 'fidi' ? 0.16 : b.zone === 'soho' || b.zone === 'tribeca' ? 0.2 : b.zone === 'midtown' || b.zone === 'dumbo' ? 0.25 : ['village', 'hoboken', 'uptown'].includes(b.zone) ? 0.78 : 0.45)) { const q = at(f, t, 0, -0.9); if (!Object.values(spots).some(s => Math.hypot(s.pos.x - q[0], s.pos.z - q[2]) < 17)) { tree(q[0], q[2], 0.5 + R() * 0.4, R); if (!inside(q[0], q[2])) { const a = at(f, t - 0.8, 0, -0.9), e = at(f, t + 0.8, 0, -0.9); strip(G, 'paint2', [a[0], a[2]], [e[0], e[2]], 1.2, 0.17, PIT); } } } });
+    if (isPark || b.zone === 'site' || b.zone === 'uptown') continue;
     let left = [inset(b.p, 3)]; for (const q of taken) left = left.flatMap(p => (p.length ? subtract(p, q) : []));
     for (const p of left) if (p.length > 2) rest.push({ p, b });
   }
@@ -328,39 +317,42 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
 
   /* streets: paint, crossings, parked cars and traffic */
   const parked: { x: number; z: number; r: number; c: Col }[] = [], R = rng(77);
-  for (const s of lanes(streets)) {
-    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; const mx = (s.a[0] + s.b[0]) / 2, mz = (s.a[1] + s.b[1]) / 2, fineS = mz > -800 || detail('manhattan', mx, mz); if (mz < -1700 || (!fineS && L < 20)) continue;
-    const P = (t: number, o: number): [number, number] => [s.a[0] + dx * t - dz * o, s.a[1] + dz * t + dx * o], r = Math.atan2(-dz, dx), wide = s.w > 15, z0 = s.x0 ? 5 : 0, z1 = L - (s.x1 ? 5 : 0);
-    for (const [on, t] of [[s.x0, 2.6], [s.x1, L - 2.6]] as const) if (on && L > 12 && fineS) { for (let o = -s.w / 2 + 0.8; o < s.w / 2 - 0.5; o += 1.1) strip(G, 'paint2', P(t - 1.5, o), P(t + 1.5, o), 0.5, 0.03, LINE); for (const o of [-1, 1]) { const y = o * (s.w / 2 + 0.55), a = P(t - 0.75, y), b = P(t + 0.75, y); if (blocks.some(q => contains(q.p, ...a) && contains(q.p, ...b))) strip(G, 'paint2', a, b, 0.7, 0.17, PAD); } } // the red studded pads where it meets the pavement
-    if (wide) { for (const o of s.w > 23 ? [-3.6, 0, 3.6] : [-1.9, 1.9]) for (let t = z0 + 2; t < z1 - 4; t += 9) strip(G, 'paint2', P(t, o), P(t + 3, o), 0.2, 0.03, LINE); } else if (L > 20) for (const o of [-(s.w / 2 - 2.25), s.w / 2 - 2.25]) strip(G, 'paint2', P(z0, o), P(z1, o), 0.12, 0.03, R() < 0.5 ? LINE : YELLOW);
-    for (const o of [-(s.w / 2 - 1.15), s.w / 2 - 1.15]) for (let t = z0 + 4; t < z1 - 3; t += 5.6 + R() * 0.7) { const [x, z] = P(t, o); if (R() < (phone ? 0.4 : 0.66) * (fineS ? 1 : 0.6) && !Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 6)) parked.push({ x, z, r: r + (R() < 0.5 ? Math.PI : 0) + (R() - 0.5) * 0.04, c: R() < 0.05 ? TAXI : pick(PAINTS, R) }); }
+  const net = roads(streets, blocks); for (const w of net.sidewalks) pave(G, w, FLAG, PAVE);
+  for (const l of net.stretches) {
+    const { s, park } = l.road, { dx, dz, P } = place(s), [mx, mz] = P((l.t0 + l.t1) / 2, 0), fineS = mz > -800 || detail('manhattan', mx, mz);
+    const [z0, z1] = paint(G, l), r = Math.atan2(-dz, dx);
+    for (const o of park) for (let t = z0 + 3; t < z1 - 2; t += 5.6 + R() * 0.7) { const [x, z] = P(t, o); if (l.kerb(t, o) && R() < (phone ? 0.4 : 0.66) * (fineS ? 1 : 0.6) && !Object.values(spots).some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 6)) parked.push({ x, z, r: r + (R() < 0.5 ? Math.PI : 0) + (R() - 0.5) * 0.04, c: R() < 0.05 ? TAXI : pick(PAINTS, R) }); }
   }
+  for (const c of river) paintToRiver(G, c, PAVE);
   const traffic: Traffic[] = [], cars: Traffic['cars'] = [], buses: Traffic['cars'] = [], lorries: Traffic['cars'] = [], lod: Lod[] = [], people: Traffic['cars'] = [], drive = (a: XY, b: XY, os: number[], gap: number) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), l = { x: a[0], z: a[1], dx: (b[0] - a[0]) / L, dz: (b[1] - a[1]) / L, L }; for (const o of os) { const v = 7 + R() * 3, t0 = R() * gap; for (let t = t0; t < L + Math.min(0, t0 - 14); t += gap * (0.6 + R() * 0.9)) { const q = R(); (q < 0.05 ? buses : q < 0.1 ? lorries : cars).push({ l, t, v, o }); } } };
-  for (const s of streets) { const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]); if (L < 150 || Math.max(s.a[1], s.b[1]) < -1700) continue; const up = R() < 0.5, [a, b] = up ? [s.a, s.b] : [s.b, s.a]; drive(a, b, s.w > 23 ? [-5.4, -1.8, 1.8, 5.4] : s.w > 14 ? [-1.7, 1.7] : [0], s.w > 14 ? 42 : 90); }
-  for (const [d, back] of [[4, 0], [11, 0], [18, 1], [25, 1]] as const) { const e = grow(ISLAND, d); e.forEach((p, i) => { const q = e[(i + 1) % e.length]; if (Math.max(p.z, q.z) < -1750 || Math.hypot(p.x - q.x, p.z - q.z) < 60) return; const a: XY = [p.x, Math.max(p.z, -1750)], b: XY = [q.x, Math.max(q.z, -1750)]; if (back) drive(b, a, [0], 34); else drive(a, b, [0], 34); }); }
+  for (const st of streets) { const { s, ways } = road(st); if (place(s).L < 150) continue; for (const w of ways) drive(w.back ? s.b : s.a, w.back ? s.a : s.b, [w.o], s.w < 14 ? 90 : 24 + 9 * ways.length); }
+  for (const [d, back] of [...RIVERSIDE.in.map(d => [d, 0]), ...RIVERSIDE.out.map(d => [d, 1])]) { const e = grow(ISLAND, d); e.forEach((p, i) => { const q = e[(i + 1) % e.length]; if (Math.hypot(p.x - q.x, p.z - q.z) < 60) return; const a: XY = [p.x, p.z], b: XY = [q.x, q.z]; if (back) drive(b, a, [0], 58); else drive(a, b, [0], 58); }); }
   for (const s of streets) { // walkers keep to the pavement: along each side of a street, from where a block starts to where the last one ends, over the crossings between
-    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), mx = (s.a[0] + s.b[0]) / 2, mz = (s.a[1] + s.b[1]) / 2, dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; if (L < 25 || (mz < -480 && mx > -500 && !Object.values(spots).some(q => Math.hypot(q.pos.x - mx, q.pos.z - mz) < 190))) continue;
+    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), mx = (s.a[0] + s.b[0]) / 2, mz = (s.a[1] + s.b[1]) / 2, dx = (s.b[0] - s.a[0]) / L, dz = (s.b[1] - s.a[1]) / L; const up = mz < -1648 && s.w > 20; if (L < 25 || (mz < -480 && mx > -500 && !up && !Object.values(spots).some(q => Math.hypot(q.pos.x - mx, q.pos.z - mz) < 190))) continue;
     for (const side of [-1, 1]) {
       const o = side * (s.w / 2 + 1.45), P = (t: number): XY => [s.a[0] + dx * t - dz * o, s.a[1] + dz * t + dx * o], beside = blocks.filter(b => b.p.some((p, i) => { const q = b.p[(i + 1) % b.p.length], u = (p.x - s.a[0]) * dz - (p.z - s.a[1]) * dx, v = (q.x - s.a[0]) * dz - (q.z - s.a[1]) * dx; return Math.min(u, v) < 40 && Math.max(u, v) > -40; })), runs: [number, number][] = [];
       for (let t = 0; t <= L; t += 3) { const [x, z] = P(t); if (!beside.some(b => contains(b.p, x, z))) continue; const r = runs.at(-1); if (r && t - r[1] < 30) r[1] = t; else runs.push([t, t]); }
-      for (const [t0, t1] of runs) { if (t1 - t0 < 12) continue; const [ax, az] = P(t0), [bx, bz] = P(t1), l = { x: ax, z: az, dx, dz, L: t1 - t0 }, back = { x: bx, z: bz, dx: -dx, dz: -dz, L: t1 - t0 }; for (let t = R() * 9; t < l.L; t += (phone ? 26 : 13) * (0.3 + R() * 1.4)) people.push({ l: R() < 0.5 ? l : back, t, v: 0.9 + R() * 0.7, o: (R() - 0.5) * 0.3 }); } // between the trees and what the shops put out
+      for (const [t0, t1] of runs) { if (t1 - t0 < 12) continue; const [ax, az] = P(t0), [bx, bz] = P(t1), l = { x: ax, z: az, dx, dz, L: t1 - t0 }, back = { x: bx, z: bz, dx: -dx, dz: -dz, L: t1 - t0 }; for (let t = R() * 9; t < l.L; t += (phone ? 26 : 13) * (up ? 1.6 : 1) * (0.3 + R() * 1.4)) people.push({ l: R() < 0.5 ? l : back, t, v: 0.9 + R() * 0.7, o: (R() - 0.5) * 0.3 }); } // between the trees and what the shops put out
     } }
+  for (const [a, b] of [...STROLL, ...WALKS]) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 20) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, l = { x: a[0], z: a[1], dx, dz, L }, back = { x: b[0], z: b[1], dx: -dx, dz: -dz, L }; for (let t = R() * 24; t < L; t += (phone ? 2 : 1) * 24 * (0.3 + R() * 1.4)) people.push({ l: R() < 0.5 ? l : back, t, v: 0.9 + R() * 0.7, o: (R() - 0.5) * 3.4 }); }
   const Q = rng(1883), speck = vehicle('speck'), shapes = { car: vehicle('car'), bus: vehicle('bus'), lorry: vehicle('lorry') }, vans = parked.filter((_, i) => i % 23 === 7), still = parked.filter((_, i) => i % 23 !== 7); nearFar(root, lod, [speck, M.car], [[shapes.car, M.car]], still); cells(root, shapes.lorry, M.car, vans.map(v => ({ ...v, c: pick(VANS, R) })));
-  for (const [list, geo, paint] of [[cars, shapes.car, () => (R() < 0.3 ? TAXI : pick(PAINTS, R))], [buses, shapes.bus, () => hex('#e6e9ec')], [lorries, shapes.lorry, () => pick(VANS, R)], [people, null, () => hex(pick(COATS, R))], [crossing(), shapes.car, () => (Q() < 0.3 ? TAXI : pick(PAINTS, Q))]] as const) {
-    const lit = traffic.length > 3 ? M.carDeck : M.carLit, m = scatter(geo ?? person(), geo ? lit : M.folk, list.map(() => ({ x: 0, z: 0, c: paint() })), false); m.frustumCulled = false; root.add(m); traffic.push({ mesh: m, y: geo ? 0.03 : 0.16, ramp: geo ? 4 : 0.5, cars: list });
-    if (geo === shapes.car) { const f = new THREE.InstancedMesh(speck, lit, 0); f.count = list.length; f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.receiveShadow = true; f.frustumCulled = false; root.add(f); lod.push({ near: m, far: f }); } } // shortcut: walkers cross side streets at pavement height, 13 cm up; matters only if the camera gets closer than 34 m
+  for (const [list, geo, paint] of [[cars, shapes.car, () => (R() < 0.3 ? TAXI : pick(PAINTS, R))], [buses, shapes.bus, () => hex('#e6e9ec')], [lorries, shapes.lorry, () => pick(VANS, R)], [crossing(), shapes.car, () => (Q() < 0.3 ? TAXI : pick(PAINTS, Q))]] as const) {
+    const lit = traffic.length > 2 ? M.carDeck : M.carLit, m = scatter(geo, lit, list.map(() => ({ x: 0, z: 0, c: paint() })), false); m.frustumCulled = false; root.add(m); traffic.push({ mesh: m, y: 0.03, ramp: 4, cars: list });
+    if (geo === shapes.car) { const f = new THREE.InstancedMesh(speck, lit, 0); f.count = list.length; f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.receiveShadow = true; f.frustumCulled = false; root.add(f); lod.push({ near: m, far: f }); } }
+  const lowOnly = new THREE.Group(), highOnly = new THREE.Group(), crowd = (g: THREE.BufferGeometry, n: number) => { const m = new THREE.InstancedMesh(g, M.folk, n); m.receiveShadow = true; m.frustumCulled = false; lowOnly.add(m); return m; };
+  folk.far.forEach((g, k) => { const list = people.filter((_, i) => i % folk.far.length === k); traffic.push({ mesh: crowd(g, list.length), near: crowd(folk.near[k], 150), y: 0.16, ramp: 0.5, cars: list }); }); // shortcut: walkers cross side streets at pavement height, 13 cm up; matters only if the camera gets closer than 34 m
   await tick(0.74);
 
   /* landmarks, bridges, the shores beyond */
   const movers: City['movers'] = [], low: Item[] = [];
   const cutTo = (p: Poly, h: number, B: Batch) => { const id = hides(p, h); return id ? cutB[id] : B; };
-  const ctx = { B: area4.south, N: area4.north, U: area4.uptown, W: area4.west, H: area4.hoboken, D: area4.dumbo, P: area4.slope, K: area4.midwood, G, S, M, root, movers, tree: (x: number, z: number, s: number) => tree(x, z, s, R), bush: (x: number, z: number, s: number, y = 0) => { const c = pick(greens, R); if (y || !inside(x, z)) low.push({ x, y, z, c, s }); }, cutTo, blocks };
-  landmarks(ctx); towns(ctx); dumbo(ctx); prospect(ctx); midwood(ctx); hoboken(ctx); newport(ctx); riverwalk(ctx);
-  shores(ctx); const sail = fleet(M, root);
+  const ctx = { B: area4.south, N: area4.north, U: area4.uptown, W: area4.west, H: area4.hoboken, D: area4.dumbo, P: area4.slope, K: area4.midwood, PW: area4.parkwest, PE: area4.parkeast, L: area4.stoops, G, S, M, models, root, movers, tree: (x: number, z: number, s: number) => tree(x, z, s, R), bush: (x: number, z: number, s: number, y = 0) => { const c = pick(greens, R); if (y || !inside(x, z)) low.push({ x, y, z, c, s }); }, cutTo, blocks };
+  landmarks(ctx); towns(ctx); central(ctx); uptown(ctx); dumbo(ctx); prospect(ctx); midwood(ctx); hoboken(ctx); newport(ctx); riverwalk(ctx);
+  shores(ctx); const sail = fleet(M, models, root);
+  for (const o of [...movers.map(m => m.o), ...root.children.filter(c => c.name === 'boat')]) o.traverse(m => { m.castShadow = false; }); // shadows are drawn once: theirs would stay behind
   clouds(M, root, phone); await tick(0.8);
 
   /* plants; `lowOnly` is what only shows from low down, `highOnly` what stands in for it from far up */
-  const lowOnly = new THREE.Group(), highOnly = new THREE.Group(); lowOnly.add(traffic[3].mesh); // walkers are specks from far up
   leafy.forEach((t, i) => Object.assign(t, { r: i * 1.7, sy: 0.9 + ((i * 37) % 10) / 40 })); const some = phone ? leafy.filter((_, i) => i % 5 < 3) : leafy, { leaf, depth } = foliageMaterials(); haze(leaf);
   const kinds = [0, 1, 2].map(n => { const t = cityTree(n); return [[t.leaves, leaf, depth], [t.wood, M.bark]] as Detail[]; }), woods = (list: Item[], far: (n: number) => THREE.BufferGeometry) => kinds.forEach((k, n) => nearFar(root, lod, [far(n), M.crown], k, list.filter((_, i) => i % 3 === n)));
   woods(some, n => crown(0, 5, [3, 8, 14][n]));
@@ -368,7 +360,7 @@ export async function buildCity(M: Mats['M'], S: Signs, phone: boolean, tick: (k
   const by = (t: Item) => Object.values(spots).some(q => Math.hypot(q.pos.x - t.x, q.pos.z - t.z) < 650); low.forEach((t, i) => (t.r = i * 1.7)); const small = crown(0, 2, 5), tiny = crown(0, 0, 5).scale(1.25, 1, 1.25); woods(low.filter(by), () => small); woods(low.filter(t => !by(t)), () => tiny);
   if (fine.length) plantTrees(fine, M, lowOnly, { leaf, depth }); await tick(0.86);
 
-  for (const [k, b] of Object.entries(area4)) { const g = new THREE.Group(); b.build(M, g); for (const m of [...g.children]) (k.startsWith('pins') && ['trim', 'iron', 'cloth', 'gloss', 'leafLitter', 'steel', 'room', 'light'].includes(m.name) ? lowOnly : root).add(m); }
+  for (const [k, b] of Object.entries(area4)) { const g = new THREE.Group(); b.build(M, g); for (const m of [...g.children]) (k === 'stoops' || k.startsWith('pins') && ['trim', 'iron', 'cloth', 'gloss', 'leafLitter', 'steel', 'room', 'light'].includes(m.name) ? lowOnly : root).add(m); }
   const cut: Record<string, THREE.Group> = {}; for (const id in cutB) { cut[id] = new THREE.Group(); cutB[id].build(M, cut[id]); root.add(cut[id]); }
   root.add(lowOnly, highOnly); return { root, low: lowOnly, high: highOnly, spots, cut, traffic, lod, movers, sail, trees: leaf };
 }

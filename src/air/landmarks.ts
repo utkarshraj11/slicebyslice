@@ -1,21 +1,24 @@
 /* The buildings, bridges and piers people know the place by: our own simple models at the map's shortened distances (heights
    are compressed by `tall`). No brand names, no copies of public artworks. */
 import * as THREE from 'three';
-import { Batch, TILE, at, hex, rng, shade, sub, type Col, type Frame, type Mats, type V3 } from '../street/kit';
+import { Batch, at, hex, rng, shade, sub, type Col, type Frame, type Mats, type V3 } from '../street/kit';
 import type { Signs } from '../street/signs';
-import { BPC, BWY, ISLAND, SHORE, contains, grow, inset, mid, on, poly, rect, ring, type Block, type Grid, type Poly } from './plan';
+import { BPC, BWY, contains, grow, inset, mid, on, poly, rect, ring, type Block, type Grid, type Poly } from './plan';
 import { SITES as TOWN_SITES } from './towns';
 import { SITES as HOBOKEN_SITES } from './hoboken';
 import { SITES as NEWPORT_SITES } from './newport';
 import { SITES as DUMBO_SITES } from './dumbo';
 import { SITES as PROSPECT_SITES } from './prospect';
 import { SITES as MIDWOOD_SITES } from './midwood';
+import { SITES as UPTOWN_SITES } from './uptown';
 import { GOV } from './shores';
-import { boat, moor } from './boats';
+import { moor } from './boats';
 import { brooklynBridge } from './brooklyn-bridge';
+import { piers } from './piers';
 import { ellis, liberty } from './liberty';
 import { SITES as HISTORIC_SITES, historic } from './historic';
 import { BRIDGES, type City, roof, solid, strip, tall, taper, tower, wallOf, walls } from './city';
+import type { Models } from './models';
 
 /* ---------- where they stand ---------- */
 const NS: Grid = { x: 0, z: 0, dx: 0, dz: 1 }; // along = south, out = east: plain map directions
@@ -27,9 +30,9 @@ const P = () => ({
   garden: E(-187, -123, -955, -908), yards: E(-390, -315, -1095, -906), vanderbilt: E(150, 190, -1296, -1256), skinny: E(150, 180, -1566, -1521), skinny2: E(-42, -10, -1634, -1594), citi: E(250, 290, -1505, -1451), nyt: E(-190, -146, -1227, -1181), yorker: E(-284, -222, -1028, -981),
 });
 /** Ground the ordinary buildings leave free. */
-export const SITES = () => [...Object.values(P()), ...HISTORIC_SITES(), ...TOWN_SITES(), ...HOBOKEN_SITES(), ...NEWPORT_SITES(), ...DUMBO_SITES(), ...PROSPECT_SITES(), ...MIDWOOD_SITES()];
+export const SITES = () => [...Object.values(P()), ...HISTORIC_SITES(), ...TOWN_SITES(), ...HOBOKEN_SITES(), ...NEWPORT_SITES(), ...DUMBO_SITES(), ...PROSPECT_SITES(), ...MIDWOOD_SITES(), ...UPTOWN_SITES()];
 
-export interface Ctx { /** one batch a district: south, north, uptown, west, Hoboken, DUMBO, Prospect Park, Midwood, and the ground */ B: Batch; N: Batch; U: Batch; W: Batch; H: Batch; D: Batch; P: Batch; K: Batch; G: Batch; S: Signs; M: Mats['M']; root: THREE.Group; movers: City['movers']; tree(x: number, z: number, s: number): void; /** a tree or shrub with a plainer shape from afar, also on a roof (y) */ bush(x: number, z: number, s: number, y?: number): void; cutTo(p: Poly, h: number, B: Batch): Batch; blocks: Block[] }
+export interface Ctx { /** one batch a district: south, north, uptown, west, Hoboken, DUMBO, Prospect Park, Midwood, and the ground */ B: Batch; N: Batch; U: Batch; W: Batch; H: Batch; D: Batch; P: Batch; K: Batch; /** the sides of Central Park, and their detail that only shows from low down */ PW: Batch; PE: Batch; L: Batch; G: Batch; S: Signs; M: Mats['M']; models: Models; root: THREE.Group; movers: City['movers']; tree(x: number, z: number, s: number): void; /** a tree or shrub with a plainer shape from afar, also on a roof (y) */ bush(x: number, z: number, s: number, y?: number): void; cutTo(p: Poly, h: number, B: Batch): Batch; blocks: Block[] }
 const roll = (seed: number) => rng(seed);
 
 export function landmarks(k: Ctx) {
@@ -57,11 +60,10 @@ export function landmarks(k: Ctx) {
   { tower(T(p.exch20, 110, B), p.exch20, tall(226), 1, hex('#cdbf9f'), R, [[0.4, 3], [0.6, 3], [0.8, 3]]); }
   tower(T(p.water55, 110, B), p.water55, tall(209), 2, hex('#a9a49a'), R);
   { const D = T(p.spruce, 120, B), H = tall(265), st = hex('#b7c0c6'); tower(D, grow(p.spruce, 6).length ? p.spruce : p.spruce, 20, 1, hex('#a0634a'), R); const u = inset(p.spruce, 1.5); u.forEach((_, i) => { const [f, L] = wallOf(u, i), n = Math.max(4, Math.round(L / 2.4)); for (let j = 0; j < n; j++) for (let y = 20; y < H; y += 9) { const o = (q: number, t: number) => 0.9 * Math.sin(q * 1.9 + t * 0.045 + i) + 0.6 * Math.sin(q * 0.7 - t * 0.08), x0 = (L * j) / n, x1 = (L * (j + 1)) / n, y1 = Math.min(H, y + 9); D.quad('tower', at(f, x0, y, o(j, y)), at(f, x1, y, o(j + 1, y)), at(f, x1, y1, o(j + 1, y1)), at(f, x0, y1, o(j, y1)), st, [x0, y, x1, y, x1, y1, x0, y1], [7, 3, L, H]); } }); roof(D, grow(u, 0.6), H, hex('#9a9d9e')); }
-  { // the Battery: the round fort, paths, trees; the ferry terminal beside it
+  { // the Battery: the round fort, paths, trees
     const park = k.blocks.find(b => mid(b.p).z > 660)!.p, c = on(BWY, 166, -56), ci = { x: c[0], z: c[1] };
     const walks: [[number, number], [number, number]][] = [[[-140, 672], c], [c, [-30, 725]], [[40, 672], c], [[20, 672], [-30, 725]], [[-90, 668], [-60, 735]]]; for (const [a, b] of walks) strip(G, 'pave', a, b, 5, 0.22, PAVE);
-    for (let i = 0; i < 210; i++) { const x = -160 + R() * 250, z = 664 + R() * 80; if (!contains(inset(park, 5), x, z) || Math.hypot(x - ci.x, z - ci.z) < 21) continue; if (walks.every(([a, b]) => Math.abs((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]) > 5)) tree(x, z, 0.85 + R() * 0.5); }
-    const t = E(70, 122, 700, 728); solid(B, 'glassy', t, -1, 17, hex('#86a3ad'), hex('#c9cdcb')); B.box('steel', { x: 96, y: 17, z: 700, rx: 1, rz: 0 }, -28, 0, -3, 28, 1.2, 2, hex('#d5d8d8')); for (const x of [78, 96, 114]) B.box('matte', { x, y: -4, z: 736, rx: 1, rz: 0 }, -1.2, 0, -8, 1.2, 6, 14, hex('#6b5a45')); }
+    for (let i = 0; i < 210; i++) { const x = -160 + R() * 250, z = 664 + R() * 80; if (!contains(inset(park, 5), x, z) || Math.hypot(x - ci.x, z - ci.z) < 21) continue; if (walks.every(([a, b]) => Math.abs((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]) > 5)) tree(x, z, 0.85 + R() * 0.5); } }
   { // Battery Park City: offices with stepped tops and pyramids, a winter garden, brick flats, the esplanade
     const o = (x: number, z: number, w: number, d: number, h: number, kd: number, c: string, st: [number, number][] = []) => tower(B, E(x - w, x + w, z - d, z + d), h, kd, hex(c), R, st);
     for (const [x, z, h, t] of [[-388, 412, tall(197), 0], [-452, 420, tall(225), 1], [-440, 474, tall(171), 0], [-378, 466, tall(152), 1]] as const) { BUILT.push([x, z, 19, 19]); const q = o(x, z, 19, 19, h, 3, '#bfa58f', [[0.35, 2.5], [0.62, 2.5]]); if (t) crown(B, inset(q, 1), h, 15, hex('#8fae9f')); else B.lathe('copper', x, h, z, [[13, 0], [11, 5], [6, 9], [0.1, 11]], 20, hex('#8fae9f')); }
@@ -92,7 +94,7 @@ export function landmarks(k: Ctx) {
   tower(N, inset(p.skinny, 5), tall(426), 3, hex('#e6e4dd'), R); tower(N, inset(p.skinny2, 4), tall(440), 0, hex('#a7bfca'), R, [[0.6, 1.5], [0.85, 1.5]]); tower(N, inset(p.nyt, 6), tall(228), 2, hex('#b9bdbb'), R); tower(N, p.yorker, 112, 1, hex('#a5795a'), R, [[0.4, 4], [0.6, 4], [0.8, 4]]);
   { const q = inset(p.citi, 2), H = tall(279); walls(N, q, 0, H - 22, 'tower', 2, hex('#d3d8d9'), 4); const m = mid(q), hi = (v: { x: number }) => H - 22 + (v.x > m.x ? 22 : 0); q.forEach((v, i) => { const b = q[(i + 1) % 4]; N.quad('steel', [b.x, H - 22, b.z], [v.x, H - 22, v.z], [v.x, hi(v) + 0.01, v.z], [b.x, hi(b) + 0.01, b.z], hex('#cdd2d3')); }); N.quad('steel', ...([3, 2, 1, 0].map(i => [q[i].x, hi(q[i]), q[i].z]) as [V3, V3, V3, V3]), hex('#dfe3e4')); }
 
-  historic(k); bridges(k); shoreline(k); liberty(k); ellis(k);
+  historic(k); bridges(k); piers(k); shoreline(k); liberty(k); ellis(k);
 }
 const BUILT: number[][] = [];
 /** A fountain basin. */
@@ -119,24 +121,12 @@ function bridges({ B }: Ctx) {
   span(B, { x: 400, z: -112, dx: 0.995, dz: 0.1 }, { t: [140, 400], ends: [70, 500], land: [-10, 640], y: 27, top: 62, w: 24, across: [-11, 11], col: grey, cable: grey, leg: steelLeg(grey, 62, 11) });
 }
 
-/* ---------- piers, islands ---------- */
+/* ---------- the cove, Governors Island (piers: piers.ts) ---------- */
 /** Governors Island a little in from its shore, for the trees. */
 const ISLE = inset(poly(GOV), 9);
-function shoreline({ B, W, G, M, root, tree }: Ctx) {
-  const quay = grow(ISLAND, SHORE), R = rng(8), deckC = hex('#b1aba0'), LAWN = hex('#5f7a42'), white = hex('#e8e8e3'), wood = hex('#6b5a45');
-  /** The river's edge at a given z: west or east side. */
-  const edge = (z: number, west: boolean) => { let x = west ? 1e9 : -1e9; quay.forEach((a, i) => { const b = quay[(i + 1) % quay.length]; if (a.z > z !== b.z > z) { const q = a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z); x = west ? Math.min(x, q) : Math.max(x, q); } }); return x; };
-  const pier = (z: number, L: number, w: number, west = true, y = 0.1) => { const x = edge(z, west), q = west ? E(x - L, x + 3, z - w / 2, z + w / 2) : E(x - 3, x + L, z - w / 2, z + w / 2); q.forEach((_, i) => { const [f, l] = wallOf(q, i); W.face('matte', f, 0, y - 1.2, l, y, 0, hex('#847d72')); W.face('matte', f, 0, -6, l, y - 1.2, -0.6, hex('#2f2c28')); }); roof(G, q, y, deckC, 'pave'); return { q, x0: west ? x - L : x, x1: west ? x : x + L }; };
-  const green = (q: Poly, n: number) => { const g = inset(q, 3); roof(G, g, 0.2, LAWN, 'lawn'); const xs = q.map(v => v.x), zs = q.map(v => v.z); for (let i = 0; i < n; i++) { const x = Math.min(...xs) + R() * (Math.max(...xs) - Math.min(...xs)), z = Math.min(...zs) + R() * (Math.max(...zs) - Math.min(...zs)); if (contains(inset(q, 5), x, z)) tree(x, z, 0.45 + R() * 0.3); } };
-  green(pier(-250, 120, 26).q, 34); green(pier(-318, 105, 18).q, 14); { const { x0, x1 } = pier(-395, 100, 34); solid(W, 'glassy', E(x0 + 4, x1 - 4, -409, -381), 0, 12, hex('#a9b8bd'), hex('#d3d6d3')); }
-  pier(-470, 80, 12); pier(-540, 95, 30); for (const z of [-640, -712, -784, -856]) { const { x0, x1 } = pier(z, 110, 30); solid(W, 'plaster', E(x0 + 4, x1 - 2, z - 13, z + 13), 0, 13, hex(z % 3 ? '#c9c4b6' : '#9fb0b8'), hex('#a9aaa5')); }
-  { const { x0, x1 } = pier(-60, 92, 92), o = E(x0 + 3, x1 - 3, -103, -17), i = E(x0 + 24, x1 - 24, -82, -38); solid(W, 'plaster', o, 0, 9, hex('#b9b09c'), hex('#8f938f')); roof(G, i, 9.1, hex('#3f7a3c'), 'lawn'); const c = mid(i); for (const x of [i.map(v => v.x)]) { for (const z of [-82, -60, -38]) strip(G, 'paint2', [Math.min(...x), z], [Math.max(...x), z], 0.4, 9.2, white); for (const q of [Math.min(...x), Math.max(...x), c.x]) strip(G, 'paint2', [q, -82], [q, -38], 0.4, 9.2, white); } }
-  pier(90, 125, 14); pier(126, 125, 14); green(pier(172, 135, 22).q, 26); { const { q } = pier(212, 140, 26); green(q, 10); }
-  for (const [z, L, w] of [[478, 70, 22], [508, 78, 30], [545, 70, 16]] as const) { const { x0, x1 } = pier(z, L, w, false); if (w === 30) { solid(B, 'glassy', E(x0 + 14, x1 - 5, z - 12, z + 12), 0, 14, hex('#8fa5ad'), hex('#c5c9c6')); roof(G, E(x0 + 18, x1 - 9, z - 8, z + 8), 14.2, LAWN, 'lawn'); } else if (w === 22) { // a tall ship
-      const s = new Batch(TILE); boat(s, 52, 9, hex('#23272b'), 0, white); const m: Frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; for (const x of [-15, 0, 15]) { s.tube('matte', at(m, x, 0, 0), at(m, x, 34, 0), 0.35, 0.15, 6, hex('#c9a878')); for (const y of [12, 19, 26]) s.tube('matte', at(m, x, y, -7 + y / 9), at(m, x, y, 7 - y / 9), 0.16, 0.16, 5, hex('#3a332b')); for (const e of [-1, 1]) s.tube('iron', at(m, x - 5, 1, e * 4), at(m, x, 31, 0), 0.05, 0.05, 3, hex('#222')); } s.tube('matte', at(m, 25, 1, 0), at(m, 40, 6, 0), 0.3, 0.12, 5, hex('#c9a878')); const g = new THREE.Group(); s.build(M, g); g.position.set((x0 + x1) / 2 + 6, 0, z - w / 2 - 6); root.add(g); } }
-  { const { x0 } = pier(620, 46, 40, false); for (const dz of [-10, 8]) G.lathe('paint2', x0 + 26, 0.16, 620 + dz, [[6, 0], [6.6, 0]], 20, white); }
-  // a marina in the cove at Battery Park City, and slips by the ferry sheds
-  moor(B, R, Array.from({ length: 22 }, (_, i) => [-520 - (i % 2) * 15, 384 + Math.floor(i / 2) * 9, i % 2 ? 0 : Math.PI])); G.box('matte', { x: -513, y: -1.6, z: 436, rx: 1, rz: 0 }, -1, 0, -56, 1, 0.5, 56, wood);
+function shoreline({ B, G, tree }: Ctx) {
+  const R = rng(8), wood = hex('#6b5a45');
+  moor(B, R, Array.from({ length: 22 }, (_, i) => [-520 - (i % 2) * 15, 384 + Math.floor(i / 2) * 9, i % 2 ? 0 : Math.PI])); G.box('matte', { x: -513, y: -1.6, z: 436, rx: 1, rz: 0 }, -1, 0, -56, 1, 0.5, 56, wood); // a marina in the cove at Battery Park City
 
   // Governors Island: Castle Williams, the round fort on its north-west corner; Fort Jay's four-pointed star; the long arched barracks across the island; the hills beyond
   { const red = hex('#94543f'), st = hex('#8d8478'), at2 = (a: number, r: number, x: number, z: number): [number, number] => [x + Math.cos(a) * r, z + Math.sin(a) * r];

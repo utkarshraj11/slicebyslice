@@ -38,7 +38,7 @@ export function MapView() {
     {state === 'nogl' && <p className="nomap" role="alert">The 3D map can’t be drawn in this browser (it needs WebGL). Every spot is still in the list.</p>}
     <div className="mapui" hidden={!ready}>
       <div className="looks"><button className="btn" onClick={nextTod} title="Change the light">{TOD[tod]}</button></div>
-      <p className="credits">© OpenStreetMap contributors · NYC Open Data · NJGIN · Mapillary · Wikimedia Commons</p>
+      <p className="credits">© OpenStreetMap contributors · NYC Open Data · NJGIN · Mapillary · Wikimedia Commons · <a href={import.meta.env.BASE_URL + 'models/CREDITS.txt'} target="_blank" rel="noreferrer">3D models</a></p>
       <div className="scalebar" aria-hidden="true"><span ref={barLabel} /><div ref={bar} /></div>
       <div className="zoomctl" role="group" aria-label="Zoom">
         <button aria-label="Zoom in" title="Zoom in" onClick={() => map.current?.zoomBy(1 / 1.5)}>+</button>
